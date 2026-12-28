@@ -1,115 +1,154 @@
 {% extends "base.html" %}
-
-{% block title %}Health Status - Free LLM API{% endblock %}
-{% block active_page %}health{% endblock %}
+{% block title %}Health & Circuits · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up">
-    <div class="flex justify-between items-center mb-xl">
-        <h1>Provider Health Status</h1>
-        <button class="btn btn-primary" onclick="refreshHealth()">↻ Refresh</button>
+<div class="page-header">
+  <div>
+    <div class="page-eyebrow">{{ icon('heart') }} Reliability</div>
+    <h1 class="page-title">Health &amp; Circuit Breakers</h1>
+    <p class="page-subtitle">Live server status, provider health monitor, circuit breaker states, and latency percentiles.</p>
+  </div>
+  <div class="page-actions">
+    <label class="switch text-xs"><input type="checkbox" id="auto-refresh" checked><span class="switch-track"></span><span>Auto-refresh</span></label>
+    <button class="btn btn-secondary btn-sm" id="refresh-btn">{{ icon('refresh') }} Refresh</button>
+    <button class="btn btn-danger btn-sm" id="reset-all">{{ icon('shield') }} Reset circuits</button>
+  </div>
+</div>
+
+<div id="health-banner" class="mb-6"></div>
+
+<div class="stat-grid mb-6">
+  <div class="stat-card"><div class="stat-label">{{ icon('check') }} Available</div><div class="stat-value tabular" id="h-available">—</div><div class="stat-foot">From health monitor</div></div>
+  <div class="stat-card"><div class="stat-label">{{ icon('alert') }} Degraded</div><div class="stat-value tabular" id="h-degraded">—</div><div class="stat-foot">Needs attention</div></div>
+  <div class="stat-card"><div class="stat-label">{{ icon('shield') }} Open circuits</div><div class="stat-value tabular" id="h-circuits">—</div><div class="stat-foot">Temporarily tripped</div></div>
+  <div class="stat-card"><div class="stat-label">{{ icon('clock') }} P95 latency</div><div class="stat-value tabular" id="h-p95">—</div><div class="stat-foot" id="h-p95-foot">Rolling window</div></div>
+</div>
+
+<div class="grid grid-main section">
+  <div class="card">
+    <div class="card-header">
+      <div><div class="card-title">Status distribution</div><div class="card-subtitle">Across all providers tracked by the health monitor</div></div>
+      <span class="text-xs text-muted" id="last-check">—</span>
     </div>
-    
-    <!-- Overall Status -->
-    <div class="card mb-xl">
-        <div class="flex items-center gap-md">
-            <div class="status-badge status-success" style="padding: var(--spacing-md);">
-                <span class="status-dot" style="width: 1rem; height: 1rem;"></span>
-                <span style="font-size: var(--font-size-lg);">All Systems Operational</span>
-            </div>
-            <p class="text-sm">Last checked: <span id="last-check">Just now</span></p>
-        </div>
-    </div>
-    
-    <!-- Provider Health Grid -->
-    <div class="grid grid-cols-3" id="health-grid">
-        <!-- Health cards will be loaded here -->
-    </div>
-    
-    <!-- Response Time Chart -->
-    <div class="card mt-xl">
-        <h3 class="card-title mb-md">Response Times (Last Hour)</h3>
-        <div id="response-time-chart" style="height: 200px; display: flex; align-items: flex-end; gap: 8px;">
-            <!-- Chart will be generated here -->
-        </div>
-    </div>
+    <div class="card-body" id="health-donut"></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><div class="card-title">Request latency percentiles</div><div class="card-subtitle">Rolling telemetry window</div></div>
+    <div class="card-body" id="latency-bars"></div>
+  </div>
+</div>
+
+<div class="card mb-6">
+  <div class="card-header">
+    <div><div class="card-title">Circuit breakers</div><div class="card-subtitle">Closed → Open → Half-open automatic recovery</div></div>
+    <span class="badge" id="circuit-count">0 circuits</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Provider</th><th>State</th><th class="num">Failures</th><th>Last error</th><th>Opened</th><th class="text-right">Action</th></tr></thead>
+      <tbody id="circuit-body">
+        <tr><td colspan="6" style="padding:28px;text-align:center;color:var(--text-muted)">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><div class="card-title">Provider health detail</div><div class="card-subtitle">Populated when background health monitoring runs</div></div>
+  <div class="card-body" id="health-grid"></div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-async function refreshHealth() {
-    const grid = document.getElementById('health-grid');
-    grid.innerHTML = '<div class="text-center" style="grid-column: 1/-1;">Loading health status...</div>';
-    
+(function () {
+  const { api, $, escapeHtml, formatLatency, formatNumber, statusBadge, barList, donut, toast, icon, formatRelative } = App;
+  let timer = null;
+
+  async function load() {
     try {
-        const response = await fetch('/api/v1/health/');
-        const data = await response.json();
-        
-        const providers = data.providers || {};
-        
-        if (Object.keys(providers).length === 0) {
-            grid.innerHTML = '<div class="text-center" style="grid-column: 1/-1;">No provider health data available</div>';
-            return;
-        }
-        
-        grid.innerHTML = Object.entries(providers).map(([name, status]) => {
-            const statusClass = status.status === 'healthy' ? 'status-success' : 
-                               status.status === 'degraded' ? 'status-warning' : 'status-error';
-            const latency = Math.round(status.latency_ms || 0);
-            
-            return `
-                <div class="card provider-card">
-                    <div class="flex justify-between items-center mb-md">
-                        <h3 class="card-title">${name}</h3>
-                        <div class="status-badge ${statusClass}">
-                            <span class="status-dot"></span>
-                            <span>${status.status}</span>
-                        </div>
-                    </div>
-                    
-                    <div class="mb-md">
-                        <p class="text-sm"><strong>Latency:</strong> ${latency}ms</p>
-                        <p class="text-sm"><strong>Last Check:</strong> ${new Date(status.last_check || Date.now()).toLocaleTimeString()}</p>
-                        <p class="text-sm"><strong>Success Rate:</strong> ${(status.success_rate || 100).toFixed(1)}%</p>
-                    </div>
-                    
-                    <div class="mt-md">
-                        <div style="height: 4px; background: var(--color-bg-tertiary); border-radius: 2px; overflow: hidden;">
-                            <div style="width: ${Math.min(latency / 5, 100)}%; height: 100%; background: ${latency < 200 ? 'var(--color-accent-success)' : latency < 500 ? 'var(--color-accent-warning)' : 'var(--color-accent-error)'};"></div>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }).join('');
-        
-        document.getElementById('last-check').textContent = new Date().toLocaleTimeString();
-        generateResponseTimeChart();
-        
-    } catch (error) {
-        console.error('Failed to load health status:', error);
-        grid.innerHTML = '<div class="text-center" style="grid-column: 1/-1;">Failed to load health status</div>';
-    }
-}
+      const [health, circuits, metrics] = await Promise.all([
+        api.get('/api/v1/health/'),
+        api.get('/api/v1/circuits').catch(() => ({})),
+        api.get('/api/v1/metrics').catch(() => ({})),
+      ]);
+      const entries = Object.entries(circuits || {});
+      const open = entries.filter(([, c]) => String(c.state).toLowerCase() === 'open').length;
+      const lat = (metrics.latency_ms || {});
+      $('#h-available').textContent = formatNumber(health.available || 0);
+      $('#h-degraded').textContent = formatNumber(health.degraded || 0);
+      $('#h-circuits').textContent = formatNumber(open);
+      $('#h-p95').textContent = formatLatency(lat.p95);
+      $('#h-p95-foot').textContent = `avg ${formatLatency(lat.avg)} · p99 ${formatLatency(lat.p99)}`;
+      $('#last-check').textContent = 'Updated ' + new Date().toLocaleTimeString();
 
-function generateResponseTimeChart() {
-    const chart = document.getElementById('response-time-chart');
-    const dataPoints = 60;
-    let html = '';
-    
-    for (let i = 0; i < dataPoints; i++) {
-        const height = Math.random() * 60 + 20;
-        const color = height < 40 ? '#10b981' : height < 70 ? '#f59e0b' : '#ef4444';
-        html += `<div style="flex: 1; background: ${color}; border-radius: 2px 2px 0 0; height: ${height}%; opacity: 0.8;" title="${i} min ago"></div>`;
-    }
-    
-    chart.innerHTML = html;
-}
+      const ok = (health.degraded || 0) === 0 && (health.unavailable || 0) === 0 && open === 0;
+      $('#health-banner').innerHTML = `<div class="banner ${ok ? 'banner-success' : 'banner-warning'}">${icon(ok ? 'check' : 'alert')}<div><strong>${ok ? 'Server operational.' : 'Attention required.'}</strong> Health monitor tracks ${health.total_providers || 0} provider${health.total_providers === 1 ? '' : 's'}; ${health.available || 0} available, ${health.degraded || 0} degraded, ${health.unavailable || 0} unavailable. ${open} circuit${open === 1 ? '' : 's'} open.</div></div>`;
 
-// Initial load
-document.addEventListener('DOMContentLoaded', () => {
-    refreshHealth();
-    setInterval(refreshHealth, 60000); // Refresh every minute
-});
+      $('#health-donut').innerHTML = donut([
+        { label: 'Available', value: health.available || 0, color: 'var(--success)' },
+        { label: 'Degraded', value: health.degraded || 0, color: 'var(--warning)' },
+        { label: 'Unavailable', value: health.unavailable || 0, color: 'var(--danger)' },
+        { label: 'Rate limited', value: health.rate_limited || 0, color: 'var(--info)' },
+      ], 'providers');
+
+      $('#latency-bars').innerHTML = barList([
+        { label: 'p50', value: lat.p50 || 0 },
+        { label: 'p95', value: lat.p95 || 0 },
+        { label: 'p99', value: lat.p99 || 0 },
+      ], formatLatency);
+
+      $('#circuit-count').textContent = `${entries.length} circuit${entries.length === 1 ? '' : 's'}`;
+      $('#circuit-body').innerHTML = entries.length ? entries.sort((a, b) => a[0].localeCompare(b[0])).map(([name, c]) => `
+        <tr>
+          <td class="strong mono">${escapeHtml(name)}</td>
+          <td>${statusBadge(c.state)}</td>
+          <td class="num mono">${formatNumber(c.failure_count != null ? c.failure_count : (c.failures || 0))}</td>
+          <td class="mono text-xs">${escapeHtml(c.last_error || '—')}</td>
+          <td class="text-xs">${escapeHtml(formatRelative(c.opened_at || c.last_failure_time))}</td>
+          <td class="text-right"><button class="btn btn-secondary btn-sm" data-reset="${escapeHtml(name)}">Reset</button></td>
+        </tr>`).join('')
+        : `<tr><td colspan="6">${App.emptyState('No circuit breakers tripped', 'Circuits are created automatically when a provider fails.', '', 'shield')}</td></tr>`;
+
+      const providers = health.providers || {};
+      const pKeys = Object.keys(providers);
+      $('#health-grid').innerHTML = pKeys.length ? `<div class="grid grid-3">${pKeys.map(name => {
+        const p = providers[name] || {};
+        return `<div class="card" style="box-shadow:none">
+          <div class="row-between mb-3"><span class="strong">${escapeHtml(name)}</span>${statusBadge(p.status)}</div>
+          <div class="row text-xs text-muted"><span>Latency: <strong class="mono">${formatLatency(p.latency_ms)}</strong></span><span>Success: <strong class="mono">${p.success_rate != null ? (p.success_rate * 100).toFixed(1) + '%' : '—'}</strong></span></div>
+        </div>`;
+      }).join('')}</div>` : App.emptyState('No active health checks', 'Start the server with health monitoring enabled to see per-provider probes here.', '', 'heart');
+    } catch (e) {
+      $('#health-banner').innerHTML = App.errorBanner(e.message, 'Reload');
+    }
+  }
+
+  $('#refresh-btn').addEventListener('click', load);
+  $('#auto-refresh').checked = App.prefs.get('dash.autorefresh', true);
+  $('#auto-refresh').addEventListener('change', e => {
+    clearInterval(timer);
+    App.prefs.set('dash.autorefresh', e.target.checked);
+    if (e.target.checked) timer = setInterval(load, 20000);
+  });
+  $('#circuit-body').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-reset]');
+    if (!btn) return;
+    try {
+      await api.post('/api/v1/circuits/reset?provider=' + encodeURIComponent(btn.dataset.reset));
+      toast('Circuit reset for ' + btn.dataset.reset, 'success');
+      load();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#reset-all').addEventListener('click', async () => {
+    try {
+      await api.post('/api/v1/circuits/reset');
+      toast('All circuits reset', 'success');
+      load();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  if ($('#auto-refresh').checked) timer = setInterval(load, 20000);
+  load();
+})();
 </script>
 {% endblock %}

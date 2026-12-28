@@ -1,245 +1,415 @@
 {% extends "base.html" %}
-
-{% block title %}Chat - Free LLM API{% endblock %}
-{% block active_page %}chat{% endblock %}
-
-{% block full_width %}full-width{% endblock %}
+{% block title %}Chat Playground · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up" style="height: calc(100vh - var(--header-height) - 4rem);">
-    <div class="chat-container">
-        <!-- Chat Messages -->
-        <div class="chat-messages" id="chat-messages">
-            <div class="chat-message assistant">
-                👋 Hello! I'm your AI assistant. How can I help you today?
-            </div>
-        </div>
-        
-        <!-- Chat Input -->
-        <div class="chat-input-container">
-            <select class="form-select" id="provider-select" style="width: auto;">
-                <option value="">Auto</option>
-                <option value="groq">Groq</option>
-                <option value="google_ai_studio">Google AI</option>
-                <option value="openrouter">OpenRouter</option>
-                <option value="mistral">Mistral</option>
-            </select>
-            
-            <select class="form-select" id="model-select" style="width: auto;">
-                <option value="">Auto</option>
-            </select>
-            
-            <input 
-                type="text" 
-                class="chat-input" 
-                id="chat-input" 
-                placeholder="Type your message..."
-                autocomplete="off"
-            >
-            
-            <button class="btn btn-primary" id="send-btn" onclick="sendMessage()">
-                Send →
-            </button>
-            
-            <button class="btn btn-secondary" id="stream-toggle" onclick="toggleStreaming()" title="Toggle streaming">
-                ⚡
-            </button>
-        </div>
+<div class="chat-layout">
+  <aside class="card chat-sessions" id="chat-sessions" aria-label="Chat sessions">
+    <div class="row-between">
+      <span class="text-xs" style="font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)">Conversations</span>
+      <button class="btn btn-primary btn-sm" id="new-chat">{{ icon('plus') }} New</button>
     </div>
-    
-    <!-- Settings Panel -->
-    <div class="card mt-lg">
-        <h3 class="card-title mb-md">Chat Settings</h3>
-        <div class="grid grid-cols-4">
-            <div class="form-group">
-                <label class="form-label">Temperature</label>
-                <input type="range" class="form-input" id="temperature" min="0" max="2" step="0.1" value="0.7" 
-                    oninput="document.getElementById('temp-value').textContent = this.value">
-                <span class="text-xs" id="temp-value">0.7</span>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Max Tokens</label>
-                <input type="number" class="form-input" id="max-tokens" value="1024" min="1" max="8192">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Use Cache</label>
-                <select class="form-select" id="use-cache">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">&nbsp;</label>
-                <button class="btn btn-secondary" onclick="clearChat()" style="width: 100%;">
-                    🗑️ Clear Chat
-                </button>
-            </div>
-        </div>
+    <div class="search-field mt-3">{{ icon('search') }}<input class="input" id="session-search" type="search" placeholder="Find chat…" aria-label="Find chat"></div>
+    <div class="session-list" id="session-list"></div>
+  </aside>
+
+  <section class="card chat-panel">
+    <div class="chat-toolbar">
+      <div class="row" style="gap:8px">
+        <button class="btn-icon" id="toggle-sessions" aria-label="Toggle conversations" style="display:none">{{ icon('layers') }}</button>
+        <select class="select" id="provider-select" aria-label="Provider"><option value="">Auto (smart routing)</option></select>
+        <select class="select" id="model-select" aria-label="Model"><option value="">Auto model</option></select>
+      </div>
+      <div class="row" style="gap:6px">
+        <button class="btn btn-ghost btn-sm" id="system-toggle" aria-pressed="false">{{ icon('sliders') }} System</button>
+        <button class="btn btn-ghost btn-sm" id="clear-chat">{{ icon('trash') }} Clear</button>
+        <button class="btn btn-secondary btn-sm" id="stream-toggle" aria-pressed="true" title="Toggle streaming responses">{{ icon('zap') }} Streaming</button>
+      </div>
     </div>
+
+    <div id="system-bar" class="hidden" style="padding:12px 20px;border-bottom:1px solid var(--border);background:var(--surface-2)">
+      <div class="field">
+        <label class="field-label" for="system-prompt">System prompt</label>
+        <input class="input" id="system-prompt" placeholder="e.g. You are a concise, precise technical assistant.">
+      </div>
+    </div>
+
+    <div class="chat-messages" id="chat-messages" role="log" aria-live="polite"></div>
+
+    <div class="chat-composer">
+      <div class="composer-box">
+        <textarea class="composer-input" id="chat-input" rows="1" placeholder="Ask anything…  (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
+        <button class="btn btn-primary btn-sm" id="send-btn" aria-label="Send message">{{ icon('send') }} Send</button>
+      </div>
+      <div class="composer-options">
+        <div class="row" style="gap:6px">
+          <span class="text-xs text-muted">Temp</span>
+          <input type="range" class="range" id="temperature" min="0" max="2" step="0.1" value="0.7" aria-label="Temperature">
+          <span class="text-xs mono tabular" id="temp-value">0.7</span>
+        </div>
+        <div class="row" style="gap:6px">
+          <label class="text-xs text-muted" for="max-tokens">Max tokens</label>
+          <input class="input input-mono" id="max-tokens" type="number" min="1" max="8192" value="1024" style="width:86px;height:28px">
+        </div>
+        <label class="switch text-xs"><input type="checkbox" id="use-cache" checked><span class="switch-track"></span><span>Cache</span></label>
+        <span class="text-xs text-muted" style="margin-left:auto" id="composer-status"></span>
+      </div>
+    </div>
+  </section>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-let isStreaming = true;
-let conversationHistory = [];
+(function () {
+  const { api, $, escapeHtml, icon, toast, formatLatency, prefs } = App;
+  const STORAGE_KEY = 'llm.chat.sessions';
+  const SUGGESTIONS = [
+    'Explain smart routing in two sentences.',
+    'Write a short Python async example using FreeLLMAPI.',
+    'How do circuit breakers improve reliability?',
+  ];
 
-// Auto-update models based on provider selection
-document.getElementById('provider-select').addEventListener('change', async function() {
-    const provider = this.value;
-    const modelSelect = document.getElementById('model-select');
-    
-    if (!provider) {
-        modelSelect.innerHTML = '<option value="">Auto</option>';
-        return;
-    }
-    
-    try {
-        const response = await fetch(`/api/v1/models/?provider=${provider}`);
-        const data = await response.json();
-        
-        modelSelect.innerHTML = '<option value="">Auto</option>' + 
-            (data.models || []).map(m => `<option value="${m.name}">${m.name}</option>`).join('');
-    } catch (error) {
-        console.error('Failed to load models:', error);
-    }
-});
+  let sessions = loadSessions();
+  let activeId = null;
+  let models = [];
+  let streaming = prefs.get('chat.stream', true);
+  let controller = null;
+  let busy = false;
 
-async function sendMessage() {
-    const input = document.getElementById('chat-input');
-    const message = input.value.trim();
-    
-    if (!message) return;
-    
-    // Add user message to chat
-    addMessage(message, 'user');
-    conversationHistory.push({ role: 'user', content: message });
-    input.value = '';
-    
-    // Disable send button
-    const sendBtn = document.getElementById('send-btn');
-    sendBtn.disabled = true;
-    sendBtn.textContent = '⏳';
-    
-    try {
-        const provider = document.getElementById('provider-select').value;
-        const model = document.getElementById('model-select').value;
-        const temperature = parseFloat(document.getElementById('temperature').value);
-        const maxTokens = parseInt(document.getElementById('max-tokens').value);
-        const useCache = document.getElementById('use-cache').value === 'true';
-        
-        if (isStreaming) {
-            await streamResponse(provider, model, temperature, maxTokens, useCache);
-        } else {
-            await getResponse(provider, model, temperature, maxTokens, useCache);
-        }
-    } catch (error) {
-        addMessage(`Error: ${error.message}`, 'assistant');
-    } finally {
-        sendBtn.disabled = false;
-        sendBtn.textContent = 'Send →';
+  function loadSessions() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function saveSessions() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 30))); } catch (e) {}
+  }
+  function newSession() {
+    return { id: 'c_' + Date.now().toString(36), title: 'New conversation', messages: [], provider: '', model: '', temperature: 0.7, max_tokens: 1024, system: '' };
+  }
+  function active() {
+    return sessions.find(s => s.id === activeId) || null;
+  }
+  function persist() {
+    if (active()) {
+      active().provider = $('#provider-select').value;
+      active().model = $('#model-select').value;
+      active().temperature = parseFloat($('#temperature').value) || 0.7;
+      active().max_tokens = parseInt($('#max-tokens').value, 10) || 1024;
+      active().system = $('#system-prompt').value;
     }
-}
+    saveSessions();
+  }
 
-async function streamResponse(provider, model, temperature, maxTokens, useCache) {
-    const responseDiv = addMessage('', 'assistant');
-    
-    const response = await fetch('/api/v1/chat/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            messages: conversationHistory,
-            provider,
-            model,
-            temperature,
-            max_tokens: maxTokens,
-            use_cache: useCache,
-            stream: true
-        })
+  function renderMarkdown(text) {
+    const parts = String(text || '').split(/```(\w*)\n?([\s\S]*?)```/g);
+    let out = '';
+    for (let i = 0; i < parts.length; i += 3) {
+      out += inlineFormat(parts[i]);
+      if (i + 2 < parts.length) {
+        out += `<pre><code>${escapeHtml(parts[i + 2].replace(/\n$/, ''))}</code></pre>`;
+      }
+    }
+    return out;
+  }
+  function inlineFormat(text) {
+    const escaped = escapeHtml(text);
+    return escaped
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .split(/\n{2,}/).map(block => {
+        if (/^\s*[-*] /.test(block)) return '<ul>' + block.split('\n').map(l => `<li>${l.replace(/^\s*[-*] /, '')}</li>`).join('') + '</ul>';
+        return '<p>' + block.replace(/\n/g, '<br>') + '</p>';
+      }).join('');
+  }
+
+  function renderSessions() {
+    const q = $('#session-search').value.trim().toLowerCase();
+    const list = sessions.filter(s => !q || (s.title + ' ' + s.messages.map(m => m.content).join(' ')).toLowerCase().includes(q));
+    $('#session-list').innerHTML = list.length ? list.map(s => `
+      <div class="session-item ${s.id === activeId ? 'active' : ''}" data-session="${escapeHtml(s.id)}">
+        ${icon('chat')}
+        <span class="session-title">${escapeHtml(s.title)}</span>
+        <button class="session-del" data-delete="${escapeHtml(s.id)}" aria-label="Delete conversation">${icon('trash')}</button>
+      </div>`).join('') : '<p class="text-xs text-muted" style="padding:8px 12px">No conversations yet</p>';
+  }
+
+  function scrollBottom() {
+    const box = $('#chat-messages');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function addMessage(role, content, meta) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg ' + role;
+    const avatar = role === 'user' ? 'You' : 'AI';
+    const bubbleId = 'msg-' + Math.random().toString(36).slice(2, 9);
+    wrap.innerHTML = `
+      <div class="msg-avatar">${avatar}</div>
+      <div class="msg-body">
+        <div class="msg-bubble" id="${bubbleId}">${role === 'user' ? '<p>' + escapeHtml(content) + '</p>' : renderMarkdown(content)}</div>
+        <div class="msg-meta" id="${bubbleId}-meta">${meta || ''}
+          <span class="msg-actions">
+            <button class="btn-icon" title="Copy message" data-copy-text="${escapeHtml(content)}">${icon('copy')}</button>
+            ${role === 'assistant' ? `<button class="btn-icon" title="Regenerate" data-regenerate="1">${icon('refresh')}</button>` : ''}
+          </span>
+        </div>
+      </div>`;
+    $('#chat-messages').appendChild(wrap);
+    scrollBottom();
+    return wrap;
+  }
+
+  function renderMessages() {
+    const box = $('#chat-messages');
+    box.innerHTML = '';
+    const s = active();
+    if (!s || !s.messages.length) {
+      box.innerHTML = `<div class="empty-state" style="margin:auto">
+        <div class="empty-icon">${icon('sparkles')}</div>
+        <h3>Start a conversation</h3>
+        <p>Choose a provider and model, or leave them on Auto for smart routing with fallback.</p>
+        <div class="row" style="justify-content:center;margin-top:8px">
+          ${SUGGESTIONS.map(p => `<button class="chip suggestion" data-prompt="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('')}
+        </div>
+      </div>`;
+      return;
+    }
+    // Restore full history into API messages: system + each stored turn
+    s.messages.forEach(m => {
+      if (m.role === 'system') return;
+      addMessage(m.role, m.content, m.meta || '');
     });
-    
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let fullContent = '';
-    
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
-        
-        for (const line of lines) {
-            if (line.startsWith('data: ')) {
-                try {
-                    const data = JSON.parse(line.slice(6));
-                    fullContent += data.content || '';
-                    responseDiv.textContent = fullContent;
-                    scrollToBottom();
-                } catch (e) {}
+  }
+
+  function applySession(s) {
+    activeId = s.id;
+    $('#provider-select').value = s.provider || '';
+    updateModels(s.model || '');
+    $('#temperature').value = s.temperature || 0.7;
+    $('#temp-value').textContent = String(s.temperature || 0.7);
+    $('#max-tokens').value = s.max_tokens || 1024;
+    $('#system-prompt').value = s.system || '';
+    $('#system-toggle').setAttribute('aria-pressed', s.system ? 'true' : 'false');
+    $('#system-bar').classList.toggle('hidden', !s.system);
+    renderSessions();
+    renderMessages();
+  }
+
+  function toApiMessages(s) {
+    const list = [];
+    if (s.system) list.push({ role: 'system', content: s.system });
+    s.messages.forEach(m => { if (m.role === 'user' || m.role === 'assistant') list.push({ role: m.role, content: m.content }); });
+    return list;
+  }
+
+  function setBusy(on) {
+    busy = on;
+    $('#send-btn').disabled = on;
+    $('#send-btn').innerHTML = on ? icon('stop') + ' Stop' : icon('send') + ' Send';
+    $('#composer-status').textContent = on ? 'Generating…' : '';
+  }
+
+  async function send(prompt) {
+    if (busy) return;
+    const text = (prompt != null ? prompt : $('#chat-input').value).trim();
+    if (!text) return;
+    if (!active()) { sessions.unshift(newSession()); activeId = sessions[0].id; }
+    const s = active();
+    persist();
+    if (s.messages.length === 0) s.title = text.length > 42 ? text.slice(0, 42) + '…' : text;
+    s.messages.push({ role: 'user', content: text });
+    $('#chat-input').value = '';
+    autoResize();
+    renderSessions();
+    $('#chat-messages').querySelector('.empty-state')?.remove();
+    addMessage('user', text);
+    saveSessions();
+
+    const payload = {
+      messages: toApiMessages(s),
+      provider: s.provider || null,
+      model: s.model || null,
+      temperature: s.temperature,
+      max_tokens: s.max_tokens,
+      use_cache: $('#use-cache').checked,
+    };
+    setBusy(true);
+    controller = new AbortController();
+    const started = performance.now();
+    let bubble = null;
+    let full = '';
+    try {
+      if (streaming) {
+        bubble = addMessage('assistant', '');
+        bubble.querySelector('.msg-bubble').innerHTML = '<span class="typing-dots"><span></span><span></span><span></span></span>';
+        const res = await fetch('/api/v1/chat/stream', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, stream: true }), signal: controller.signal,
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error((errBody.detail && errBody.detail.error) || errBody.detail || `HTTP ${res.status}`);
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let info = {};
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            let obj;
+            try { obj = JSON.parse(line.slice(6)); } catch (e) { continue; }
+            if (obj.error) throw new Error(obj.error);
+            if (obj.content) {
+              full += obj.content;
+              if (obj.provider) info.provider = obj.provider;
+              if (obj.model) info.model = obj.model;
+              bubble.querySelector('.msg-bubble').innerHTML = renderMarkdown(full);
+              scrollBottom();
             }
+          }
         }
+        if (!full) {
+          bubble.querySelector('.msg-bubble').innerHTML = '<p class="text-muted">Empty response from provider.</p>';
+        }
+        bubble.querySelector('[data-copy-text]').setAttribute('data-copy-text', full);
+        const meta = bubble.querySelector('.msg-meta');
+        const latency = Math.round(performance.now() - started);
+        meta.insertAdjacentHTML('afterbegin', `<span class="badge badge-mono">${escapeHtml(info.provider || s.provider || 'auto')}</span>${info.model ? `<span class="badge badge-mono">${escapeHtml(info.model)}</span>` : ''}<span>${formatLatency(latency)}</span>`);
+      } else {
+        const data = await api.post('/api/v1/chat/', payload);
+        full = data.content || '';
+        bubble = addMessage('assistant', full, `<span class="badge badge-mono">${escapeHtml(data.provider || 'auto')}</span><span class="badge badge-mono">${escapeHtml(data.model || '')}</span><span>${formatLatency(data.latency_ms)}</span>${data.cached ? '<span class="badge badge-info">cached</span>' : ''}`);
+      }
+      s.messages.push({ role: 'assistant', content: full, meta: info.provider ? `${info.provider}/${info.model || ''}` : '' });
+      saveSessions();
+      App.refreshShellCounts();
+    } catch (e) {
+      if (bubble) {
+        bubble.querySelector('.msg-bubble').innerHTML = `<div class="banner banner-danger" style="padding:10px">${icon('alert')}<span>${escapeHtml(e.name === 'AbortError' ? 'Generation stopped.' : e.message)}</span></div>`;
+      } else {
+        toast(e.message, 'error');
+      }
+      if (e.name !== 'AbortError') s.messages.pop();
+    } finally {
+      controller = null;
+      setBusy(false);
     }
-    
-    conversationHistory.push({ role: 'assistant', content: fullContent });
-}
+  }
 
-async function getResponse(provider, model, temperature, maxTokens, useCache) {
-    const response = await fetch('/api/v1/chat/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            messages: conversationHistory,
-            provider,
-            model,
-            temperature,
-            max_tokens: maxTokens,
-            use_cache: useCache
-        })
-    });
-    
-    const data = await response.json();
-    addMessage(data.content || data.error?.detail || 'Error occurred', 'assistant');
-    conversationHistory.push({ role: 'assistant', content: data.content });
-}
+  function autoResize() {
+    const el = $('#chat-input');
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+  }
 
-function addMessage(content, role) {
-    const messagesContainer = document.getElementById('chat-messages');
-    const messageDiv = document.createElement('div');
-    messageDiv.className = `chat-message ${role}`;
-    messageDiv.textContent = content;
-    messagesContainer.appendChild(messageDiv);
-    scrollToBottom();
-    return messageDiv;
-}
+  async function updateModels(selected) {
+    const provider = $('#provider-select').value;
+    const select = $('#model-select');
+    try {
+      if (!provider) {
+        models = [];
+        select.innerHTML = '<option value="">Auto model</option>';
+      } else {
+        const data = await api.get('/api/v1/models/?provider=' + encodeURIComponent(provider));
+        models = data.models || [];
+        select.innerHTML = '<option value="">Auto model</option>' +
+          models.map(m => `<option value="${escapeHtml(m.model || m.name)}">${escapeHtml(m.model || m.name)}</option>`).join('');
+      }
+      if (selected) select.value = selected;
+    } catch (e) { /* keep current options */ }
+  }
 
-function scrollToBottom() {
-    const messagesContainer = document.getElementById('chat-messages');
-    messagesContainer.scrollTop = messagesContainer.scrollHeight;
-}
+  async function initProviders() {
+    try {
+      const data = await api.get('/api/v1/providers/?category=llm');
+      const list = (data.providers || []).map(p => p.name).sort();
+      $('#provider-select').innerHTML = '<option value="">Auto (smart routing)</option>' +
+        list.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+      const params = new URLSearchParams(location.search);
+      const wantedProvider = params.get('provider') || '';
+      if (wantedProvider) $('#provider-select').value = wantedProvider;
+      await updateModels(params.get('model') || '');
+    } catch (e) { toast('Could not load providers', 'warning'); }
+  }
 
-function clearChat() {
-    const messagesContainer = document.getElementById('chat-messages');
-    messagesContainer.innerHTML = '<div class="chat-message assistant">👋 Chat cleared. How can I help you?</div>';
-    conversationHistory = [];
-}
-
-function toggleStreaming() {
-    isStreaming = !isStreaming;
-    const btn = document.getElementById('stream-toggle');
-    btn.style.background = isStreaming ? 'var(--gradient-primary)' : 'transparent';
-    btn.style.color = isStreaming ? 'white' : 'var(--color-text-secondary)';
-}
-
-// Handle Enter key
-document.getElementById('chat-input').addEventListener('keypress', function(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendMessage();
+  $('#new-chat').addEventListener('click', () => { sessions.unshift(newSession()); applySession(sessions[0]); saveSessions(); });
+  $('#session-search').addEventListener('input', renderSessions);
+  $('#session-list').addEventListener('click', e => {
+    const del = e.target.closest('[data-delete]');
+    if (del) {
+      e.stopPropagation();
+      sessions = sessions.filter(s => s.id !== del.dataset.delete);
+      if (activeId === del.dataset.delete) {
+        activeId = sessions.length ? sessions[0].id : null;
+        if (!activeId) { sessions.unshift(newSession()); activeId = sessions[0].id; }
+        applySession(active());
+      }
+      saveSessions(); renderSessions();
+      return;
     }
-});
+    const item = e.target.closest('[data-session]');
+    if (item) { persist(); applySession(sessions.find(s => s.id === item.dataset.session)); }
+  });
+  $('#clear-chat').addEventListener('click', () => {
+    const s = active();
+    if (s) { s.messages = []; s.title = 'New conversation'; persist(); renderSessions(); renderMessages(); }
+  });
+  $('#chat-messages').addEventListener('click', e => {
+    const sug = e.target.closest('[data-prompt]');
+    if (sug) { send(sug.dataset.prompt); return; }
+    const copy = e.target.closest('[data-copy-text]');
+    if (copy) { App.copyToClipboard(copy.getAttribute('data-copy-text'), 'Message copied'); return; }
+    if (e.target.closest('[data-regenerate]')) {
+      const s = active();
+      if (s && s.messages.length) {
+        const last = s.messages[s.messages.length - 1];
+        if (last.role === 'assistant') s.messages.pop();
+        const prev = s.messages[s.messages.length - 1];
+        if (prev && prev.role === 'user') {
+          const text = prev.content;
+          s.messages.pop();
+          renderMessages();
+          send(text);
+        }
+      }
+    }
+  });
+  $('#chat-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  $('#chat-input').addEventListener('input', autoResize);
+  $('#send-btn').addEventListener('click', () => {
+    if (busy && controller) { controller.abort(); return; }
+    send();
+  });
+  $('#provider-select').addEventListener('change', () => { updateModels(); persist(); });
+  $('#temperature').addEventListener('input', e => { $('#temp-value').textContent = e.target.value; persist(); });
+  $('#system-toggle').addEventListener('click', () => {
+    const open = $('#system-bar').classList.toggle('hidden');
+    $('#system-toggle').setAttribute('aria-pressed', open ? 'false' : 'true');
+    if (!open) $('#system-prompt').focus();
+  });
+  $('#stream-toggle').addEventListener('click', () => {
+    streaming = !streaming;
+    prefs.set('chat.stream', streaming);
+    $('#stream-toggle').setAttribute('aria-pressed', String(streaming));
+    $('#stream-toggle').classList.toggle('btn-primary', streaming);
+    $('#stream-toggle').classList.toggle('btn-secondary', !streaming);
+  });
+  $('#toggle-sessions').addEventListener('click', () => $('#chat-sessions').classList.toggle('mobile-open'));
 
-// Load initial models
-document.getElementById('provider-select').dispatchEvent(new Event('change'));
+  if (!sessions.length) sessions.unshift(newSession());
+  if (!sessions.some(s => s.id === activeId)) activeId = sessions[0].id;
+  $('#stream-toggle').classList.toggle('btn-primary', streaming);
+  $('#stream-toggle').classList.toggle('btn-secondary', !streaming);
+  if (window.innerWidth <= 1024) $('#toggle-sessions').style.display = 'inline-grid';
+  applySession(active());
+  initProviders();
+})();
 </script>
 {% endblock %}

@@ -88,6 +88,7 @@ llmapi-server --host 127.0.0.1 --port 8000
 ```
 
 - Web UI: `http://127.0.0.1:8000/` · OpenAPI docs: `http://127.0.0.1:8000/docs`
+- Console: dark/light theme, command palette (`⌘K`), live telemetry dashboard, streaming chat with local sessions, provider/model catalog, benchmarks, health & circuit controls, and key status.
 - Core: `/api/v1/chat`, `/api/v1/chat/stream`, `/api/v1/embed`, `/api/v1/image`, `/api/v1/providers`, `/api/v1/models`, `/api/v1/health`, `/api/v1/benchmark`, `/api/v1/stats`
 - Advanced: `/api/v1/chat/json`, `/api/v1/batch`, `/api/v1/conversations`, `/api/v1/metrics`, `/api/v1/metrics/prometheus`, `/api/v1/keys`, `/api/v1/circuits`
 

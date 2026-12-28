@@ -1,193 +1,174 @@
 {% extends "base.html" %}
-
-{% block title %}Benchmarks - Free LLM API{% endblock %}
-{% block active_page %}benchmarks{% endblock %}
+{% block title %}Benchmarks · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up">
-    <div class="flex justify-between items-center mb-xl">
-        <h1>Performance Benchmarks</h1>
-        <button class="btn btn-primary" onclick="runBenchmark()">▶ Run Benchmark</button>
+<div class="page-header">
+  <div>
+    <div class="page-eyebrow">{{ icon('gauge') }} Performance testing</div>
+    <h1 class="page-title">Benchmarks</h1>
+    <p class="page-subtitle">Measure live latency and throughput against configured providers. Select a provider to keep the run fast and avoid exhausting free-tier quotas.</p>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-primary" id="run-btn">{{ icon('play') }} Run benchmark</button>
+  </div>
+</div>
+
+<div class="banner banner-warning mb-6">
+  {{ icon('info') }}
+  <div>Benchmarks send real requests to upstream providers. Results depend on your API keys, current network conditions, and provider rate limits. No synthetic sample data is shown.</div>
+</div>
+
+<div class="card mb-6">
+  <div class="card-header"><div class="card-title">Configuration</div><span class="text-xs text-muted">POST /api/v1/benchmark/</span></div>
+  <div class="card-body">
+    <div class="grid grid-4">
+      <div class="field">
+        <label class="field-label" for="benchmark-provider">Provider</label>
+        <select class="select" id="benchmark-provider"><option value="">All providers (slow)</option></select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="benchmark-model">Model</label>
+        <select class="select" id="benchmark-model"><option value="">Default model(s)</option></select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="benchmark-type">Test type</label>
+        <select class="select" id="benchmark-type">
+          <option value="latency">Latency</option>
+          <option value="throughput">Throughput</option>
+          <option value="comprehensive">Comprehensive</option>
+        </select>
+      </div>
+      <div class="field" style="justify-content:flex-end">
+        <button class="btn btn-primary" id="run-btn-2" style="width:100%">{{ icon('play') }} Start test</button>
+      </div>
     </div>
-    
-    <!-- Benchmark Controls -->
-    <div class="card mb-xl">
-        <h3 class="card-title mb-md">Benchmark Configuration</h3>
-        <div class="grid grid-cols-4">
-            <div class="form-group">
-                <label class="form-label">Provider</label>
-                <select class="form-select" id="benchmark-provider">
-                    <option value="">All Providers</option>
-                    <option value="groq">Groq</option>
-                    <option value="google_ai_studio">Google AI Studio</option>
-                    <option value="openrouter">OpenRouter</option>
-                    <option value="mistral">Mistral</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Model</label>
-                <select class="form-select" id="benchmark-model">
-                    <option value="">Default</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Test Type</label>
-                <select class="form-select" id="benchmark-type">
-                    <option value="latency">Latency</option>
-                    <option value="throughput">Throughput</option>
-                    <option value="comprehensive">Comprehensive</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">&nbsp;</label>
-                <button class="btn btn-primary" style="width: 100%;" onclick="runBenchmark()">
-                    Start Test
-                </button>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Results -->
-    <div class="stats-grid mb-xl" id="benchmark-results" style="display: none;">
-        <div class="stat-card">
-            <div class="stat-value" id="avg-latency-result">-</div>
-            <div class="stat-label">Avg Latency</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" id="p95-latency-result">-</div>
-            <div class="stat-label">P95 Latency</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" id="tokens-per-sec">-</div>
-            <div class="stat-label">Tokens/sec</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" id="success-rate-result">-</div>
-            <div class="stat-label">Success Rate</div>
-        </div>
-    </div>
-    
-    <!-- Comparison Table -->
-    <div class="card">
-        <h3 class="card-title mb-md">Provider Comparison</h3>
-        <div class="table-container">
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Provider</th>
-                        <th>Avg Latency</th>
-                        <th>P95 Latency</th>
-                        <th>Tokens/sec</th>
-                        <th>Success Rate</th>
-                        <th>Score</th>
-                    </tr>
-                </thead>
-                <tbody id="comparison-table">
-                    <tr>
-                        <td colspan="6" class="text-center">Run a benchmark to see comparison results</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
+  </div>
+</div>
+
+<div class="stat-grid mb-6" id="benchmark-kpis">
+  <div class="stat-card"><div class="stat-label">Models tested</div><div class="stat-value tabular" id="bk-count">—</div></div>
+  <div class="stat-card"><div class="stat-label">Avg latency (successful)</div><div class="stat-value tabular" id="bk-latency">—</div></div>
+  <div class="stat-card"><div class="stat-label">Avg throughput</div><div class="stat-value tabular" id="bk-throughput">—</div></div>
+  <div class="stat-card"><div class="stat-label">Overall success rate</div><div class="stat-value tabular" id="bk-success">—</div></div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div><div class="card-title">Comparison</div><div class="card-subtitle">Sorted by success rate, then latency</div></div>
+    <span class="badge" id="bk-status">Idle</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Provider</th>
+          <th>Model</th>
+          <th class="num">Avg latency</th>
+          <th class="num">Min latency</th>
+          <th class="num">Req/s</th>
+          <th class="num">Tokens/s</th>
+          <th class="num">Success</th>
+          <th>Result</th>
+        </tr>
+      </thead>
+      <tbody id="benchmark-body">
+        <tr><td colspan="8"><div class="empty-state"><div class="empty-icon">{{ icon('gauge') }}</div><h3>No benchmark results yet</h3><p>Choose a provider and run a benchmark to populate this table.</p></div></td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-async function runBenchmark() {
-    const provider = document.getElementById('benchmark-provider').value;
-    const model = document.getElementById('benchmark-model').value;
-    const type = document.getElementById('benchmark-type').value;
-    
-    const btn = event.target;
-    btn.disabled = true;
-    btn.textContent = '⏳ Running...';
-    
+(function () {
+  const { api, $, escapeHtml, formatLatency, formatNumber, icon } = App;
+  let running = false;
+  const isTimeout = v => Number(v) >= 59999;
+
+  function setRunning(on) {
+    running = on;
+    ['#run-btn', '#run-btn-2'].forEach(sel => {
+      const btn = $(sel);
+      btn.disabled = on;
+      btn.innerHTML = on ? '<span class="spinner"></span> Running…' : icon('play') + (sel === '#run-btn' ? ' Run benchmark' : ' Start test');
+    });
+    $('#bk-status').textContent = on ? 'Running' : 'Idle';
+    $('#bk-status').className = on ? 'badge badge-warning' : 'badge';
+  }
+
+  async function run() {
+    if (running) return;
+    const params = new URLSearchParams();
+    const provider = $('#benchmark-provider').value;
+    const model = $('#benchmark-model').value;
+    if (provider) params.set('provider', provider);
+    if (model) params.set('model', model);
+    params.set('benchmark_type', $('#benchmark-type').value);
+    setRunning(true);
     try {
-        const params = new URLSearchParams();
-        if (provider) params.append('provider', provider);
-        if (model) params.append('model', model);
-        params.append('benchmark_type', type);
-        
-        const response = await fetch(`/api/v1/benchmark/?${params}`, {
-            method: 'POST'
-        });
-        const data = await response.json();
-        
-        displayResults(data.results || {});
-        
-    } catch (error) {
-        console.error('Benchmark failed:', error);
-        alert('Benchmark failed: ' + error.message);
-    } finally {
-        btn.disabled = false;
-        btn.textContent = '▶ Run Benchmark';
-    }
-}
+      const data = await api.post('/api/v1/benchmark/?' + params.toString(), undefined, 180000);
+      const rows = Object.values(data.results || {});
+      render(rows);
+      App.refreshShellCounts();
+    } catch (e) {
+      App.toast(e.message, 'error');
+      $('#bk-status').textContent = 'Failed';
+      $('#bk-status').className = 'badge badge-danger';
+    } finally { setRunning(false); }
+  }
 
-function displayResults(results) {
-    document.getElementById('benchmark-results').style.display = 'grid';
-    
-    // Update stats
-    if (results.avg_latency_ms) {
-        document.getElementById('avg-latency-result').textContent = Math.round(results.avg_latency_ms) + 'ms';
-    }
-    if (results.p95_latency_ms) {
-        document.getElementById('p95-latency-result').textContent = Math.round(results.p95_latency_ms) + 'ms';
-    }
-    if (results.tokens_per_second) {
-        document.getElementById('tokens-per-sec').textContent = results.tokens_per_second.toFixed(1);
-    }
-    if (results.success_rate !== undefined) {
-        document.getElementById('success-rate-result').textContent = (results.success_rate * 100).toFixed(1) + '%';
-    }
-    
-    // Update comparison table
-    const tbody = document.getElementById('comparison-table');
-    if (results.providers && Object.keys(results.providers).length > 0) {
-        tbody.innerHTML = Object.entries(results.providers).map(([name, stats]) => `
-            <tr>
-                <td><strong>${name}</strong></td>
-                <td>${Math.round(stats.avg_latency_ms || 0)}ms</td>
-                <td>${Math.round(stats.p95_latency_ms || 0)}ms</td>
-                <td>${(stats.tokens_per_second || 0).toFixed(1)}</td>
-                <td>${((stats.success_rate || 0) * 100).toFixed(1)}%</td>
-                <td>
-                    <div class="status-badge ${getScoreClass(stats.score)}">
-                        <span>${(stats.score || 0).toFixed(1)}</span>
-                    </div>
-                </td>
-            </tr>
-        `).join('');
-    }
-}
+  function render(rows) {
+    const success = rows.filter(r => (r.success_rate || 0) > 0 && !isTimeout(r.avg_latency_ms));
+    const avgLat = success.length ? success.reduce((s, r) => s + r.avg_latency_ms, 0) / success.length : 0;
+    const avgTps = success.length ? success.reduce((s, r) => s + (r.tokens_per_second || 0), 0) / success.length : 0;
+    const avgSuccess = rows.length ? rows.reduce((s, r) => s + (r.success_rate || 0), 0) / rows.length : 0;
+    $('#bk-count').textContent = formatNumber(rows.length);
+    $('#bk-latency').textContent = success.length ? formatLatency(avgLat) : '—';
+    $('#bk-throughput').textContent = success.length ? avgTps.toFixed(1) + ' tok/s' : '—';
+    $('#bk-success').textContent = `${(avgSuccess * 100).toFixed(1)}%`;
+    $('#bk-status').textContent = `${rows.length} result${rows.length === 1 ? '' : 's'}`;
+    $('#bk-status').className = avgSuccess > 0 ? 'badge badge-success' : 'badge badge-danger';
 
-function getScoreClass(score) {
-    if (score >= 80) return 'status-success';
-    if (score >= 60) return 'status-warning';
-    return 'status-error';
-}
+    const sorted = rows.slice().sort((a, b) => (b.success_rate || 0) - (a.success_rate || 0) || (a.avg_latency_ms || 0) - (b.avg_latency_ms || 0));
+    $('#benchmark-body').innerHTML = sorted.length ? sorted.map(r => {
+      const ok = (r.success_rate || 0) > 0 && !isTimeout(r.avg_latency_ms);
+      const latency = isTimeout(r.avg_latency_ms) ? 'timeout' : formatLatency(r.avg_latency_ms);
+      const minLat = isTimeout(r.min_latency_ms) ? 'timeout' : formatLatency(r.min_latency_ms);
+      return `<tr>
+        <td class="strong">${escapeHtml(r.provider || '—')}</td>
+        <td class="mono truncate" style="max-width:260px" title="${escapeHtml(r.model || '')}">${escapeHtml(r.model || '—')}</td>
+        <td class="num mono">${escapeHtml(latency)}</td>
+        <td class="num mono">${escapeHtml(minLat)}</td>
+        <td class="num mono">${Number(r.requests_per_second || 0).toFixed(1)}</td>
+        <td class="num mono">${Number(r.tokens_per_second || 0).toFixed(1)}</td>
+        <td class="num mono">${((r.success_rate || 0) * 100).toFixed(0)}%</td>
+        <td>${ok ? '<span class="badge badge-success">Passed</span>' : '<span class="badge badge-danger">Timeout / failed</span>'}</td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="8">${App.emptyState('No results', 'Try a different provider or model.', '', 'gauge')}</td></tr>`;
+  }
 
-// Sample benchmark data for demonstration
-function loadSampleData() {
-    const sampleResults = {
-        avg_latency_ms: 245,
-        p95_latency_ms: 380,
-        tokens_per_second: 42.5,
-        success_rate: 0.98,
-        providers: {
-            groq: { avg_latency_ms: 120, p95_latency_ms: 180, tokens_per_second: 85.2, success_rate: 0.99, score: 92 },
-            google_ai_studio: { avg_latency_ms: 280, p95_latency_ms: 420, tokens_per_second: 35.8, success_rate: 0.97, score: 78 },
-            openrouter: { avg_latency_ms: 350, p95_latency_ms: 520, tokens_per_second: 28.4, success_rate: 0.96, score: 72 },
-            mistral: { avg_latency_ms: 230, p95_latency_ms: 340, tokens_per_second: 45.6, success_rate: 0.98, score: 85 }
-        }
-    };
-    
-    displayResults(sampleResults);
-}
+  async function loadProviders() {
+    try {
+      const data = await api.get('/api/v1/providers/?category=llm');
+      const names = (data.providers || []).map(p => p.name).sort();
+      $('#benchmark-provider').innerHTML = '<option value="">All providers (slow)</option>' +
+        names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+    } catch (e) {}
+  }
 
-// Load sample data on page load for demo
-document.addEventListener('DOMContentLoaded', loadSampleData);
+  $('#benchmark-provider').addEventListener('change', async e => {
+    const select = $('#benchmark-model');
+    if (!e.target.value) { select.innerHTML = '<option value="">Default model(s)</option>'; return; }
+    try {
+      const data = await api.get('/api/v1/models/?provider=' + encodeURIComponent(e.target.value));
+      select.innerHTML = '<option value="">Default model(s)</option>' +
+        (data.models || []).map(m => `<option value="${escapeHtml(m.model || m.name)}">${escapeHtml(m.model || m.name)}</option>`).join('');
+    } catch (err) {}
+  });
+  $('#run-btn').addEventListener('click', run);
+  $('#run-btn-2').addEventListener('click', run);
+  loadProviders();
+})();
 </script>
 {% endblock %}

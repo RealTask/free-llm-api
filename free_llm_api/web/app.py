@@ -111,19 +111,6 @@ def create_app(
     static_path = os.path.join(os.path.dirname(__file__), "static")
     app.mount("/static", StaticFiles(directory=static_path), name="static")
 
-    @app.get("/", summary="Root endpoint")
-    async def root():
-        return {
-            "name": "Free LLM API",
-            "version": "2.1.0",
-            "description": "A comprehensive API for accessing free LLM providers",
-            "docs": "/docs",
-        }
-
-    @app.get("/health", summary="Health check")
-    async def health_check():
-        return {"status": "healthy"}
-
     @app.exception_handler(Exception)
     async def exception_handler(request: Request, exc: Exception):
         logger.error(f"Error: {exc}", exc_info=True)

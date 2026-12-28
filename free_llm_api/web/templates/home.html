@@ -1,149 +1,176 @@
 {% extends "base.html" %}
-
-{% block title %}Home - Free LLM API{% endblock %}
-{% block active_page %}home{% endblock %}
+{% block title %}Overview · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up">
-    <!-- Hero Section -->
-    <section class="mb-3xl">
-        <div class="text-center mb-2xl">
-            <h1 class="mb-md">Free LLM API</h1>
-            <p class="text-lg" style="max-width: 600px; margin: 0 auto;">
-                Access free large language models from multiple providers with a unified, production-ready API.
-                Built for developers who need reliable, high-performance AI capabilities.
-            </p>
-            <div class="flex justify-center gap-md mt-lg">
-                <a href="/chat" class="btn btn-primary btn-lg">Start Chatting →</a>
-                <a href="/docs" class="btn btn-secondary btn-lg">View Documentation</a>
-            </div>
-        </div>
-        
-        <!-- Stats Grid -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-value">10+</div>
-                <div class="stat-label">Providers</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value">50+</div>
-                <div class="stat-label">Models</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value">∞</div>
-                <div class="stat-label">Free Requests</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-value">&lt;100ms</div>
-                <div class="stat-label">Avg Latency</div>
-            </div>
-        </div>
-    </section>
-    
-    <!-- Features Section -->
-    <section class="mb-3xl">
-        <h2 class="mb-xl text-center">Why Choose Free LLM API?</h2>
-        <div class="grid grid-cols-3">
-            <div class="card provider-card">
-                <div class="provider-logo">🚀</div>
-                <h3 class="card-title">Lightning Fast</h3>
-                <p class="card-subtitle">Optimized routing and caching for sub-100ms response times</p>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">🔒</div>
-                <h3 class="card-title">Production Ready</h3>
-                <p class="card-subtitle">Built-in rate limiting, health monitoring, and automatic failover</p>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">💰</div>
-                <h3 class="card-title">Completely Free</h3>
-                <p class="card-subtitle">Access 10+ providers with generous free tiers, no credit card required</p>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">🔄</div>
-                <h3 class="card-title">Multi-Provider</h3>
-                <p class="card-subtitle">Unified API for Groq, Google AI Studio, OpenRouter, Mistral, and more</p>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">⚡</div>
-                <h3 class="card-title">Real-time Streaming</h3>
-                <p class="card-subtitle">Server-sent events for smooth, real-time token streaming</p>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">📊</div>
-                <h3 class="card-title">Analytics & Monitoring</h3>
-                <p class="card-subtitle">Track usage, latency, and provider health in real-time</p>
-            </div>
-        </div>
-    </section>
-    
-    <!-- Quick Start Section -->
-    <section class="mb-3xl">
-        <h2 class="mb-xl">Quick Start</h2>
-        <div class="grid grid-cols-2">
-            <div class="card">
-                <h3 class="card-title mb-md">Installation</h3>
-                <div class="code-block">
-                    <pre><code>pip install free-llm-api</code></pre>
-                </div>
-            </div>
-            <div class="card">
-                <h3 class="card-title mb-md">Basic Usage</h3>
-                <div class="code-block">
-                    <pre><code>from free_llm_api import FreeLLMAPI
+<section class="hero">
+  <div class="hero-inner">
+    <span class="hero-eyebrow">{{ icon('sparkles') }} Unified gateway for free-tier AI providers</span>
+    <h1>One API for <em>every</em> free AI model.</h1>
+    <p>Connect to 24 providers through a single async Python client, CLI, or FastAPI server. Smart routing, automatic fallback, circuit breakers, caching, and observability come built in.</p>
+    <div class="hero-actions">
+      <a href="/chat" class="btn btn-primary btn-lg">{{ icon('chat') }} Open Chat Playground</a>
+      <a href="/docs" class="btn btn-secondary btn-lg">{{ icon('code') }} API Reference</a>
+    </div>
+  </div>
+  <div class="hero-metrics">
+    <div><div class="hero-metric-label">Providers</div><div class="hero-metric-value tabular" id="hm-providers">—</div></div>
+    <div><div class="hero-metric-label">Models</div><div class="hero-metric-value tabular" id="hm-models">—</div></div>
+    <div><div class="hero-metric-label">Keys configured</div><div class="hero-metric-value tabular" id="hm-keys">—</div></div>
+    <div><div class="hero-metric-label">Success rate</div><div class="hero-metric-value tabular" id="hm-success">—</div></div>
+  </div>
+</section>
 
-api = FreeLLMAPI()
-response = await api.chat("Hello!")
-print(response.content)</code></pre>
-                </div>
-            </div>
+<section class="section">
+  <div class="section-head">
+    <div><h2 class="section-title">Get started in seconds</h2><p class="section-note">Install, set a provider key, and send your first request.</p></div>
+  </div>
+  <div class="card">
+    <div class="card-body">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="py" role="tab">Python</button>
+        <button class="tab" data-tab="cli" role="tab">CLI</button>
+        <button class="tab" data-tab="curl" role="tab">cURL</button>
+      </div>
+      <div data-tab-panel="py">
+        <div class="code-block">
+          <div class="code-head"><span>async_client.py</span><button class="code-copy" data-copy="import asyncio
+from free_llm_api import FreeLLMAPI
+
+async def main():
+    async with FreeLLMAPI() as api:
+        result = await api.chat('Explain async/await in one sentence.')
+        print(result.content, result.provider, result.model)
+
+asyncio.run(main())"><span>Copy</span></button></div>
+          <pre><code>import asyncio
+from free_llm_api import FreeLLMAPI
+
+async def main():
+    async with FreeLLMAPI() as api:
+        result = await api.chat("Explain async/await in one sentence.")
+        print(result.content, result.provider, result.model)
+
+asyncio.run(main())</code></pre>
         </div>
-    </section>
-    
-    <!-- Top Providers Section -->
-    <section class="mb-3xl">
-        <h2 class="mb-xl">Top Providers</h2>
-        <div class="grid grid-cols-4">
-            <div class="card provider-card">
-                <div class="provider-logo">G</div>
-                <h3 class="card-title">Groq</h3>
-                <p class="card-subtitle mb-md">14,400 req/day</p>
-                <div class="status-badge status-success">
-                    <span class="status-dot"></span>
-                    <span>Active</span>
-                </div>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">🔵</div>
-                <h3 class="card-title">Google AI</h3>
-                <p class="card-subtitle mb-md">14,400 req/day</p>
-                <div class="status-badge status-success">
-                    <span class="status-dot"></span>
-                    <span>Active</span>
-                </div>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">O</div>
-                <h3 class="card-title">OpenRouter</h3>
-                <p class="card-subtitle mb-md">1,000 req/day</p>
-                <div class="status-badge status-success">
-                    <span class="status-dot"></span>
-                    <span>Active</span>
-                </div>
-            </div>
-            <div class="card provider-card">
-                <div class="provider-logo">M</div>
-                <h3 class="card-title">Mistral</h3>
-                <p class="card-subtitle mb-md">1B tokens/mo</p>
-                <div class="status-badge status-success">
-                    <span class="status-dot"></span>
-                    <span>Active</span>
-                </div>
-            </div>
+      </div>
+      <div data-tab-panel="cli" class="hidden">
+        <div class="code-block">
+          <div class="code-head"><span>terminal</span><button class="code-copy" data-copy="pip install -e .
+export GROQ_API_KEY='your-key'
+llmapi chat 'What is AI?' --provider groq"><span>Copy</span></button></div>
+          <pre><code>pip install -e .
+export GROQ_API_KEY="your-key"
+llmapi chat "What is AI?" --provider groq</code></pre>
         </div>
-        <div class="text-center mt-lg">
-            <a href="/providers" class="btn btn-secondary">View All Providers →</a>
+      </div>
+      <div data-tab-panel="curl" class="hidden">
+        <div class="code-block">
+          <div class="code-head"><span>HTTP</span><button class="code-copy" data-copy="curl -X POST http://127.0.0.1:8000/api/v1/chat/ \
+  -H 'Content-Type: application/json' \
+  -d '{\"messages\": \"Hello!\", \"provider\": \"groq\"}'"><span>Copy</span></button></div>
+          <pre><code>curl -X POST http://127.0.0.1:8000/api/v1/chat/ \
+  -H "Content-Type: application/json" \
+  -d '{"messages": "Hello!", "provider": "groq"}'</code></pre>
         </div>
-    </section>
-</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><div><h2 class="section-title">Built for reliability</h2><p class="section-note">Production-grade primitives, not just wrappers.</p></div></div>
+  <div class="grid grid-3">
+    <div class="card card-interactive feature-card">
+      <div class="feature-icon">{{ icon('zap') }}</div>
+      <h3>Smart routing</h3>
+      <p>Ranks providers by category, configured credentials, health, latency, and success rate — then picks a compatible model automatically.</p>
+    </div>
+    <div class="card card-interactive feature-card">
+      <div class="feature-icon">{{ icon('shield') }}</div>
+      <h3>Resilient fallback</h3>
+      <p>Per-provider circuit breakers and category-aware failover keep requests flowing when a provider degrades or times out.</p>
+    </div>
+    <div class="card card-interactive feature-card">
+      <div class="feature-icon">{{ icon('activity') }}</div>
+      <h3>Live telemetry</h3>
+      <p>Rolling-window latency percentiles, token accounting, error breakdowns, and Prometheus export out of the box.</p>
+    </div>
+    <div class="card card-interactive feature-card">
+      <div class="feature-icon">{{ icon('code') }}</div>
+      <h3>Structured output</h3>
+      <p>Extract and validate JSON against a schema with self-correcting retries for reliable downstream parsing.</p>
+    </div>
+    <div class="card card-interactive feature-card">
+      <div class="feature-icon">{{ icon('layers') }}</div>
+      <h3>Chat, batch &amp; embeddings</h3>
+      <p>Multi-turn conversations, bounded-concurrency batch execution, embeddings, image generation, and SSE streaming.</p>
+    </div>
+    <div class="card card-interactive feature-card">
+      <div class="feature-icon">{{ icon('database') }}</div>
+      <h3>Tiered caching</h3>
+      <p>Separate response, embedding, and image caches with hit-rate tracking to cut latency and free-tier quota usage.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div><h2 class="section-title">Available providers</h2><p class="section-note">Live from the provider registry.</p></div>
+    <a href="/providers" class="btn btn-secondary btn-sm">{{ icon('arrow-right') }} View all</a>
+  </div>
+  <div class="grid grid-4" id="home-providers">
+    <div class="card skeleton skeleton-card"></div>
+    <div class="card skeleton skeleton-card"></div>
+    <div class="card skeleton skeleton-card"></div>
+    <div class="card skeleton skeleton-card"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(async function () {
+  const { api, $, escapeHtml, statusBadge, formatNumber } = App;
+  try {
+    const [stats, models, keys] = await Promise.all([
+      api.get('/api/v1/stats/'),
+      api.get('/api/v1/models/'),
+      api.get('/api/v1/keys'),
+    ]);
+    $('#hm-providers').textContent = formatNumber(stats.providers ? stats.providers.total : 0);
+    $('#hm-models').textContent = formatNumber(models.count != null ? models.count : (models.models || []).length);
+    $('#hm-keys').textContent = `${keys.configured || 0} / ${keys.total || 0}`;
+    $('#hm-success').textContent = `${Math.round((stats.telemetry ? stats.telemetry.success_rate : 1) * 100)}%`;
+  } catch (e) {
+    ['hm-providers', 'hm-models', 'hm-keys', 'hm-success'].forEach(id => { $(id).textContent = '—'; });
+  }
+
+  try {
+    const [providers, keys] = await Promise.all([api.get('/api/v1/providers/'), api.get('/api/v1/keys')]);
+    const list = (providers.providers || []).slice(0, 8);
+    const keyMap = keys.providers || {};
+    $('#home-providers').innerHTML = list.map(p => {
+      const name = p.name;
+      const info = p.info || {};
+      const modelsCount = (info.models || []).length;
+      const hasKey = !!keyMap[name];
+      return `<a class="card card-interactive provider-card" href="/providers?highlight=${encodeURIComponent(name)}">
+        <div class="provider-head">
+          <div class="row" style="gap:10px;flex-wrap:nowrap">
+            <div class="provider-avatar">${escapeHtml(name.slice(0, 2))}</div>
+            <div><div class="provider-name">${escapeHtml(name)}</div><div class="provider-meta">${escapeHtml(info.category || 'llm')}</div></div>
+          </div>
+          ${statusBadge(info.status)}
+        </div>
+        <div class="provider-stats">
+          <span><strong>${modelsCount}</strong> models</span>
+          <span><strong>${hasKey ? 'Key set' : 'No key'}</strong></span>
+        </div>
+      </a>`;
+    }).join('');
+  } catch (e) {
+    $('#home-providers').innerHTML = App.errorBanner(e.message, 'Retry');
+  }
+})();
+</script>
 {% endblock %}

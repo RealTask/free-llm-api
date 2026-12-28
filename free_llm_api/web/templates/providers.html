@@ -1,113 +1,192 @@
 {% extends "base.html" %}
-
-{% block title %}Providers - Free LLM API{% endblock %}
-{% block active_page %}providers{% endblock %}
+{% block title %}Providers · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up">
-    <div class="flex justify-between items-center mb-xl">
-        <h1>Providers</h1>
-        <div class="flex gap-md">
-            <select class="form-select" id="category-filter" onchange="filterProviders()" style="width: auto;">
-                <option value="">All Categories</option>
-                <option value="llm">LLM</option>
-                <option value="image">Image Generation</option>
-                <option value="speech">Speech</option>
-                <option value="embedding">Embeddings</option>
-            </select>
-            <button class="btn btn-primary" onclick="loadProviders()">↻ Refresh</button>
-        </div>
-    </div>
-    
-    <!-- Provider Grid -->
-    <div class="grid grid-cols-3" id="providers-grid">
-        <!-- Providers will be loaded here -->
-    </div>
+<div class="page-header">
+  <div>
+    <div class="page-eyebrow">{{ icon('plug') }} Provider registry</div>
+    <h1 class="page-title">Providers</h1>
+    <p class="page-subtitle">Browse every registered provider, its credential status, rate limits, model catalog, and circuit breaker state.</p>
+  </div>
+  <div class="page-actions">
+    <a href="/settings" class="btn btn-secondary btn-sm">{{ icon('key') }} Key status</a>
+    <button class="btn btn-secondary btn-sm" id="refresh-btn">{{ icon('refresh') }} Refresh</button>
+  </div>
 </div>
+
+<div class="toolbar mb-5">
+  <div class="search-field">{{ icon('search') }}<input class="input" id="search" type="search" placeholder="Search providers…" aria-label="Search providers"></div>
+  <div class="row" id="category-chips">
+    <button class="chip active" data-category="">All</button>
+    <button class="chip" data-category="llm">LLM</button>
+    <button class="chip" data-category="image">Image</button>
+    <button class="chip" data-category="speech">Speech</button>
+    <button class="chip" data-category="embeddings">Embeddings</button>
+    <button class="chip" data-category="multimodal">Multimodal</button>
+  </div>
+  <label class="switch text-xs"><input type="checkbox" id="keys-only"><span class="switch-track"></span><span>Key configured</span></label>
+  <select class="select" id="sort" style="width:auto" aria-label="Sort providers">
+    <option value="name">Sort: Name</option>
+    <option value="models">Sort: Most models</option>
+    <option value="category">Sort: Category</option>
+  </select>
+</div>
+
+<div class="row-between mb-4 text-xs text-muted">
+  <span id="results-count">Loading…</span>
+  <span>Select a provider to inspect models, quotas, and routing details.</span>
+</div>
+
+<div class="grid grid-3" id="providers-grid"></div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-async function loadProviders() {
-    const grid = document.getElementById('providers-grid');
-    grid.innerHTML = '<div class="text-center" style="grid-column: 1/-1;">Loading providers...</div>';
-    
-    try {
-        const response = await fetch('/api/v1/providers/');
-        const data = await response.json();
-        
-        if (!data.providers || data.providers.length === 0) {
-            grid.innerHTML = '<div class="text-center" style="grid-column: 1/-1;">No providers available</div>';
-            return;
-        }
-        
-        grid.innerHTML = data.providers.map(provider => {
-            const info = provider.info || {};
-            const status = info.status || 'unknown';
-            const statusClass = status === 'healthy' ? 'status-success' : status === 'degraded' ? 'status-warning' : 'status-error';
-            
-            return `
-                <div class="card provider-card">
-                    <div class="provider-logo">${(info.name || provider.name || '?').charAt(0).toUpperCase()}</div>
-                    <h3 class="card-title">${info.name || provider.name}</h3>
-                    <p class="card-subtitle mb-md">${info.category || 'LLM'}</p>
-                    
-                    <div class="mb-md">
-                        <div class="status-badge ${statusClass}">
-                            <span class="status-dot"></span>
-                            <span>${status}</span>
-                        </div>
-                    </div>
-                    
-                    <div class="text-sm mb-md">
-                        <p><strong>Models:</strong> ${info.model_count || 'N/A'}</p>
-                        <p><strong>Rate Limit:</strong> ${info.rate_limit || 'N/A'}</p>
-                    </div>
-                    
-                    <div class="flex gap-sm">
-                        <button class="btn btn-secondary btn-sm" onclick="showProviderDetails('${provider.name}')">
-                            Details
-                        </button>
-                        <a href="/chat?provider=${provider.name}" class="btn btn-primary btn-sm">
-                            Use →
-                        </a>
-                    </div>
-                </div>
-            `;
-        }).join('');
-        
-    } catch (error) {
-        console.error('Failed to load providers:', error);
-        grid.innerHTML = '<div class="text-center" style="grid-column: 1/-1;">Failed to load providers</div>';
-    }
-}
+(function () {
+  const { api, $, $$, escapeHtml, statusBadge, formatNumber, openModal, toast, icon } = App;
+  let state = { items: [], keys: {}, circuits: {}, category: '', query: '', keysOnly: false, sort: 'name' };
 
-function filterProviders() {
-    const category = document.getElementById('category-filter').value;
-    const cards = document.querySelectorAll('.provider-card');
-    
-    cards.forEach(card => {
-        const cardCategory = card.querySelector('.card-subtitle')?.textContent?.toLowerCase() || '';
-        if (!category || cardCategory.includes(category.toLowerCase())) {
-            card.style.display = 'block';
-        } else {
-            card.style.display = 'none';
-        }
+  function rateSummary(r) {
+    if (!r) return 'Flexible';
+    if (r.requests_per_day) return `${formatNumber(r.requests_per_day)} / day`;
+    if (r.requests_per_minute) return `${formatNumber(r.requests_per_minute)} / min`;
+    if (r.tokens_per_day) return `${formatNumber(r.tokens_per_day)} tokens / day`;
+    if (r.tokens_per_minute) return `${formatNumber(r.tokens_per_minute)} tokens / min`;
+    return 'Standard';
+  }
+
+  function render() {
+    let list = state.items.filter(p => {
+      const info = p.info || {};
+      const cat = String(info.category || '').toLowerCase();
+      if (state.category && cat !== state.category) return false;
+      if (state.keysOnly && !state.keys[p.name]) return false;
+      if (state.query && !(p.name + ' ' + cat).toLowerCase().includes(state.query)) return false;
+      return true;
     });
-}
-
-async function showProviderDetails(providerName) {
-    try {
-        const response = await fetch(`/api/v1/providers/${providerName}`);
-        const info = await response.json();
-        
-        alert(`Provider: ${info.name}\nCategory: ${info.category}\nModels: ${JSON.stringify(info.models, null, 2)}\n\nRate Limit: ${info.rate_limit}\nStatus: ${info.status}`);
-    } catch (error) {
-        console.error('Failed to load provider details:', error);
+    list.sort((a, b) => {
+      if (state.sort === 'models') return (b.info.models || []).length - (a.info.models || []).length;
+      if (state.sort === 'category') return String(a.info.category).localeCompare(String(b.info.category)) || a.name.localeCompare(b.name);
+      return a.name.localeCompare(b.name);
+    });
+    $('#results-count').textContent = `${list.length} of ${state.items.length} providers`;
+    const grid = $('#providers-grid');
+    if (!list.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1">${App.emptyState('No providers match', 'Try clearing filters or searching for another name.', '', 'filter')}</div>`;
+      return;
     }
-}
+    grid.innerHTML = list.map(p => {
+      const info = p.info || {};
+      const models = info.models || [];
+      const hasKey = !!state.keys[p.name];
+      const circuit = state.circuits[p.name];
+      return `<article class="card card-interactive provider-card" tabindex="0" role="button" data-provider="${escapeHtml(p.name)}" aria-label="Inspect ${escapeHtml(p.name)}">
+        <div class="provider-head">
+          <div class="row" style="gap:10px;flex-wrap:nowrap">
+            <div class="provider-avatar">${escapeHtml(p.name.slice(0, 2))}</div>
+            <div><div class="provider-name">${escapeHtml(info.name || p.name)}</div><div class="provider-meta">${escapeHtml(info.category || 'llm')} · ${escapeHtml(info.type || 'cloud')}</div></div>
+          </div>
+          ${statusBadge(info.status)}
+        </div>
+        <div class="row text-xs">
+          <span class="badge ${hasKey ? 'badge-success' : 'badge-warning'}">${icon('key')} ${hasKey ? 'Key set' : 'No key'}</span>
+          ${circuit ? `<span class="badge ${circuit.state === 'open' ? 'badge-danger' : circuit.state === 'half_open' ? 'badge-warning' : 'badge-success'}">Circuit: ${escapeHtml(circuit.state)}</span>` : ''}
+        </div>
+        <div class="provider-stats">
+          <span><strong>${models.length}</strong> models</span>
+          <span><strong>${escapeHtml(rateSummary(info.rate_limits))}</strong></span>
+        </div>
+        <div class="row" style="gap:6px">
+          <button class="btn btn-secondary btn-sm" data-details="${escapeHtml(p.name)}">Details</button>
+          <a href="/chat?provider=${encodeURIComponent(p.name)}" class="btn btn-ghost btn-sm" style="margin-left:auto">Use in chat ${icon('arrow-right')}</a>
+        </div>
+      </article>`;
+    }).join('');
+  }
 
-// Load providers on page load
-document.addEventListener('DOMContentLoaded', loadProviders);
+  function showDetails(name) {
+    const p = state.items.find(x => x.name === name);
+    if (!p) return;
+    const info = p.info || {};
+    const models = info.models || [];
+    const rl = info.rate_limits || {};
+    const limitRows = Object.entries(rl).filter(([, v]) => v != null)
+      .map(([k, v]) => `<tr><td class="mono">${escapeHtml(k.replace(/_/g, ' '))}</td><td class="num mono">${formatNumber(v)}</td></tr>`).join('');
+    const snippet = `from free_llm_api import FreeLLMAPI\n\nasync with FreeLLMAPI() as api:\n    result = await api.chat("Hello!", provider="${escapeHtml(name)}")`;
+    const html = `
+      <div class="row mb-4">${statusBadge(info.status)}<span class="badge badge-accent">${escapeHtml(info.category || 'llm')}</span><span class="badge ${state.keys[name] ? 'badge-success' : 'badge-warning'}">${state.keys[name] ? 'API key configured' : 'API key not set'}</span></div>
+      <div class="grid grid-2 mb-4">
+        <div class="stat-card" style="padding:14px"><div class="stat-label">Models</div><div class="stat-value" style="font-size:1.2rem">${models.length}</div></div>
+        <div class="stat-card" style="padding:14px"><div class="stat-label">Free-tier quota</div><div class="stat-value" style="font-size:1.2rem">${escapeHtml(rateSummary(rl))}</div></div>
+      </div>
+      <h4 class="mb-3">Rate limits</h4>
+      ${limitRows ? `<div class="table-wrap mb-4"><table class="data-table"><tbody>${limitRows}</tbody></table></div>` : '<p class="text-sm text-muted mb-4">No fixed limits reported.</p>'}
+      <h4 class="mb-3">Models (${models.length})</h4>
+      <div class="row mb-4" style="gap:6px;max-height:160px;overflow-y:auto">
+        ${models.slice(0, 24).map(m => `<span class="badge badge-mono" title="${escapeHtml(m.description || '')}">${escapeHtml(m.id || m.name)}</span>`).join('')}
+        ${models.length > 24 ? `<span class="badge">+${models.length - 24} more</span>` : ''}
+      </div>
+      <h4 class="mb-3">Usage</h4>
+      <div class="code-block"><div class="code-head"><span>Python</span><button class="code-copy" data-copy="${escapeHtml(snippet).replace(/"/g, '&quot;')}"><span>Copy</span></button></div>
+      <pre><code>${escapeHtml(snippet)}</code></pre></div>
+      <div class="row mt-4">
+        <a href="/chat?provider=${encodeURIComponent(name)}" class="btn btn-primary btn-sm">${icon('chat')} Chat with ${escapeHtml(name)}</a>
+        <button class="btn btn-secondary btn-sm" id="reset-circuit">${icon('refresh')} Reset circuit</button>
+      </div>`;
+    openModal(info.name || name, `${info.category || 'llm'} provider`, html);
+    const resetBtn = $('#reset-circuit');
+    if (resetBtn) resetBtn.addEventListener('click', async () => {
+      try {
+        await api.post('/api/v1/circuits/reset?provider=' + encodeURIComponent(name));
+        toast(`Circuit reset for ${name}`, 'success');
+        closeAndReload();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+  }
+
+  function closeAndReload() { App.closeModal(); load(); }
+
+  async function load() {
+    $('#providers-grid').innerHTML = App.skeletonCards(6);
+    try {
+      const [providers, keys, circuits] = await Promise.all([
+        api.get('/api/v1/providers/'),
+        api.get('/api/v1/keys').catch(() => ({ providers: {} })),
+        api.get('/api/v1/circuits').catch(() => ({})),
+      ]);
+      state.items = providers.providers || [];
+      state.keys = keys.providers || {};
+      state.circuits = circuits || {};
+      render();
+      const param = new URLSearchParams(location.search).get('highlight');
+      if (param) showDetails(param);
+    } catch (e) {
+      $('#providers-grid').innerHTML = `<div style="grid-column:1/-1">${App.errorBanner(e.message, 'Retry')}</div>`;
+    }
+  }
+
+  $('#search').addEventListener('input', App.debounce(e => { state.query = e.target.value.trim().toLowerCase(); render(); }, 120));
+  $('#keys-only').addEventListener('change', e => { state.keysOnly = e.target.checked; render(); });
+  $('#sort').addEventListener('change', e => { state.sort = e.target.value; render(); });
+  $$('#category-chips .chip').forEach(chip => chip.addEventListener('click', () => {
+    $$('#category-chips .chip').forEach(c => c.classList.toggle('active', c === chip));
+    state.category = chip.dataset.category;
+    render();
+  }));
+  $('#providers-grid').addEventListener('click', e => {
+    const btn = e.target.closest('[data-details]');
+    if (btn) { e.stopPropagation(); showDetails(btn.dataset.details); return; }
+    const card = e.target.closest('[data-provider]');
+    if (card) showDetails(card.dataset.provider);
+  });
+  $('#providers-grid').addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const card = e.target.closest('[data-provider]');
+      if (card) { e.preventDefault(); showDetails(card.dataset.provider); }
+    }
+  });
+  $('#refresh-btn').addEventListener('click', load);
+  load();
+})();
 </script>
 {% endblock %}

@@ -196,7 +196,7 @@ class GoogleAIStudioProvider(BaseLLMProvider):
         """Get headers for Google AI Studio API."""
         headers = super()._get_headers()
         if self.api_key:
-            headers["x-api-key"] = self.api_key
+            headers["x-goog-api-key"] = self.api_key
         return headers
     
     async def chat(
@@ -227,17 +227,26 @@ class GoogleAIStudioProvider(BaseLLMProvider):
         if isinstance(messages, str):
             messages = [{"role": "user", "content": messages}]
         
-        # Format messages for Google API
+        # Format messages for Google's generateContent API:
+        # contents = [{"role": "user"|"model", "parts": [{"text": "..."}]}]
+        # System-role messages belong in systemInstruction, not contents.
         google_messages = []
+        system_parts = []
         for msg in messages:
             if isinstance(msg, str):
-                google_messages.append({"role": "user", "content": msg})
+                text, role = msg, "user"
             else:
-                google_messages.append({
-                    "role": msg.get("role", "user"),
-                    "content": msg.get("content", "")
-                })
-        
+                text = msg.get("content", "")
+                role = msg.get("role", "user")
+            if role == "system":
+                system_parts.append(text)
+                continue
+            if role == "assistant":
+                role = "model"
+            elif role not in ("user", "model"):
+                role = "user"
+            google_messages.append({"role": role, "parts": [{"text": text}]})
+
         payload = {
             "contents": google_messages,
             "generationConfig": {
@@ -245,10 +254,18 @@ class GoogleAIStudioProvider(BaseLLMProvider):
                 "maxOutputTokens": max_tokens or 8192,
             }
         }
-        
-        # Add system instruction if provided
-        if "system" in kwargs:
-            payload["systemInstruction"] = kwargs["system"]
+
+        # Add system instruction if provided (string or dict)
+        system = kwargs.get("system")
+        if system or system_parts:
+            texts = system_parts
+            if isinstance(system, str):
+                texts.append(system)
+            elif isinstance(system, dict):
+                payload["systemInstruction"] = system
+                texts = []
+            if texts:
+                payload["systemInstruction"] = {"parts": [{"text": "\n".join(texts)}]}
         
         model_full_name = self._get_model_full_name(model)
         url = f"{self.BASE_URL}/{model_full_name}:generateContent"

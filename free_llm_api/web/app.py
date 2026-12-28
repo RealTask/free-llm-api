@@ -4,13 +4,16 @@ FastAPI Application
 Main FastAPI application for the free LLM API.
 """
 
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from contextlib import asynccontextmanager
+import argparse
 import logging
 import os
-from typing import Any, Dict, Optional
+from typing import Optional
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from free_llm_api import FreeLLMAPI, FreeLLMAPIConfig
 
@@ -40,41 +43,44 @@ def create_app(
     config: Optional[FreeLLMAPIConfig] = None,
     debug: bool = False,
 ) -> FastAPI:
-    """
-    Create and configure the FastAPI application.
-    
-    Args:
-        config: Optional API configuration
-        debug: Whether to run in debug mode
-        
-    Returns:
-        FastAPI: Configured FastAPI application
-    """
-    # Create API instance with config
+    """Create and configure the FastAPI application."""
     global _api
     _api = FreeLLMAPI(config or FreeLLMAPIConfig())
-    
-    # Create FastAPI app
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        logger.info("Starting Free LLM API server...")
+        await initialize_api()
+        yield
+        logger.info("Shutting down Free LLM API server...")
+        if _api:
+            await _api.close()
+
     app = FastAPI(
         title="Free LLM API",
         description="A comprehensive API for accessing free LLM providers",
-        version="2.0.0",
+        version="2.0.1",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
         debug=debug,
+        lifespan=lifespan,
     )
-    
-    # Add CORS middleware
+
+    # Restrict CORS origins by default; configure via CORS_ORIGINS (comma-separated).
+    origins = [
+        origin.strip()
+        for origin in os.getenv("CORS_ORIGINS", "http://localhost:8000").split(",")
+        if origin.strip()
+    ]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    
-    # Include routers
+
     from .routes import (
         chat_router,
         providers_router,
@@ -82,12 +88,14 @@ def create_app(
         health_router,
         benchmark_router,
         stats_router,
+        embed_router,
+        image_router,
         web_router,
     )
-    
+
     # Web UI routes (must come before API routes to avoid conflicts)
     app.include_router(web_router)
-    
+
     # API routes
     app.include_router(chat_router, prefix="/api/v1/chat", tags=["chat"])
     app.include_router(providers_router, prefix="/api/v1/providers", tags=["providers"])
@@ -95,59 +103,54 @@ def create_app(
     app.include_router(health_router, prefix="/api/v1/health", tags=["health"])
     app.include_router(benchmark_router, prefix="/api/v1/benchmark", tags=["benchmark"])
     app.include_router(stats_router, prefix="/api/v1/stats", tags=["stats"])
-    
-    # Mount static files
-    from fastapi.staticfiles import StaticFiles
-    static_path = os.path.join(os.path.dirname(__file__), 'static')
+    app.include_router(embed_router, prefix="/api/v1/embed", tags=["embeddings"])
+    app.include_router(image_router, prefix="/api/v1/image", tags=["image"])
+
+    static_path = os.path.join(os.path.dirname(__file__), "static")
     app.mount("/static", StaticFiles(directory=static_path), name="static")
-    
-    # Add startup and shutdown events
-    @app.on_event("startup")
-    async def startup_event():
-        """Startup event handler."""
-        logger.info("Starting Free LLM API server...")
-        await initialize_api()
-        logger.info("Free LLM API server started")
-    
-    @app.on_event("shutdown")
-    async def shutdown_event():
-        """Shutdown event handler."""
-        logger.info("Shutting down Free LLM API server...")
-        if _api:
-            await _api.close()
-        logger.info("Free LLM API server stopped")
-    
-    # Add root endpoint
+
     @app.get("/", summary="Root endpoint")
     async def root():
-        """Root endpoint."""
         return {
             "name": "Free LLM API",
-            "version": "2.0.0",
+            "version": "2.0.1",
             "description": "A comprehensive API for accessing free LLM providers",
             "docs": "/docs",
         }
-    
-    # Add health check endpoint
+
     @app.get("/health", summary="Health check")
     async def health_check():
-        """Health check endpoint."""
         return {"status": "healthy"}
-    
-    # Add error handler
+
     @app.exception_handler(Exception)
     async def exception_handler(request: Request, exc: Exception):
-        """Global exception handler."""
         logger.error(f"Error: {exc}", exc_info=True)
         return JSONResponse(
             status_code=500,
-            content={
-                "error": "Internal server error",
-                "message": str(exc),
-            },
+            content={"error": "Internal server error", "message": str(exc)},
         )
-    
+
     return app
+
+
+def main():
+    """Console-script entry point for `llmapi-server`."""
+    parser = argparse.ArgumentParser(description="Run the Free LLM API web server")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
+    parser.add_argument("--reload", action="store_true", help="Enable auto-reload for development")
+    parser.add_argument("--debug", action="store_true", help="Enable debug mode")
+    args = parser.parse_args()
+
+    import uvicorn
+
+    uvicorn.run(
+        "free_llm_api.web.app:app",
+        host=args.host,
+        port=args.port,
+        reload=args.reload,
+        log_level="debug" if args.debug else "info",
+    )
 
 
 # Create default app instance
@@ -155,14 +158,4 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    import uvicorn
-    
-    # Run the server
-    # Note: For production, bind to a specific IP (e.g., 127.0.0.1) instead of 0.0.0.0
-    uvicorn.run(
-        "free_llm_api.web.app:app",
-        host="127.0.0.1",  # Changed from 0.0.0.0 for security
-        port=8000,
-        reload=True,
-        log_level="info",
-    )
+    main()

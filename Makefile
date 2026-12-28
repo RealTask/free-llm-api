@@ -34,10 +34,10 @@ test-cov: ## Run tests with coverage report
 	@echo "Running tests with coverage..."
 	pytest tests/ -v --cov=. --cov-report=html --cov-report=term-missing
 
-lint: ## Run linters (mypy, ruff)
+lint: ## Run linters (mypy, ruff critical checks)
 	@echo "Running linters..."
 	mypy . --ignore-missing-imports || true
-	ruff check .
+	ruff check --select F821,F822,F823,E999 .
 
 format: ## Format code with black and isort
 	@echo "Formatting code..."

@@ -97,9 +97,11 @@ __all__ = [
     # Main API
     "FreeLLMAPI",
     "FreeLLMAPIConfig",
+    "get_api",
+    "initialize_api",
 ]
 
 # Version
-__version__ = "2.0.0"
-__author__ = "realtast"
+__version__ = "2.0.1"
+__author__ = "Real Task"
 __description__ = "Advanced Free LLM API - Production-ready AI provider library"

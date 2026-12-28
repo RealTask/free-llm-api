@@ -218,31 +218,20 @@ class BaseProvider(ABC):
         
         return headers
     
-    @abstractmethod
     async def chat(
-        self, 
-        model: str, 
+        self,
+        model: str,
         messages: Union[str, List[Dict[str, Any]]],
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
         **kwargs
     ) -> str:
-        """
-        Send a chat completion request.
-        
-        Args:
-            model: Model name or ID
-            messages: Chat messages (string or list of message dicts)
-            temperature: Sampling temperature
-            max_tokens: Maximum tokens to generate
-            **kwargs: Additional model-specific parameters
-            
-        Returns:
-            str: Generated text response
-        """
-        pass
+        """Send a chat completion request (LLM providers only)."""
+        raise NotImplementedError(
+            f"{self.__class__.__name__} does not support chat completions "
+            f"(category: {self.config.category.value})"
+        )
     
-    @abstractmethod
     async def complete(
         self,
         model: str,
@@ -251,20 +240,11 @@ class BaseProvider(ABC):
         max_tokens: Optional[int] = None,
         **kwargs
     ) -> str:
-        """
-        Send a text completion request.
-        
-        Args:
-            model: Model name or ID
-            prompt: Text prompt
-            temperature: Sampling temperature
-            max_tokens: Maximum tokens to generate
-            **kwargs: Additional model-specific parameters
-            
-        Returns:
-            str: Generated text
-        """
-        pass
+        """Send a text completion request (LLM providers only)."""
+        raise NotImplementedError(
+            f"{self.__class__.__name__} does not support text completions "
+            f"(category: {self.config.category.value})"
+        )
     
     def get_config(self) -> ProviderConfig:
         """Get the provider configuration."""

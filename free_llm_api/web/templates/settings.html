@@ -1,247 +1,161 @@
 {% extends "base.html" %}
-
-{% block title %}Settings - Free LLM API{% endblock %}
-{% block active_page %}settings{% endblock %}
+{% block title %}Settings · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up">
-    <h1 class="mb-xl">Settings</h1>
-    
-    <!-- API Configuration -->
-    <div class="card mb-xl">
-        <h3 class="card-title mb-md">API Configuration</h3>
-        <div class="grid grid-cols-2">
-            <div class="form-group">
-                <label class="form-label">Default Provider</label>
-                <select class="form-select" id="default-provider">
-                    <option value="">Auto (Smart Routing)</option>
-                    <option value="groq">Groq</option>
-                    <option value="google_ai_studio">Google AI Studio</option>
-                    <option value="openrouter">OpenRouter</option>
-                    <option value="mistral">Mistral</option>
-                    <option value="cerebras">Cerebras</option>
-                    <option value="cohere">Cohere</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Default Model</label>
-                <select class="form-select" id="default-model">
-                    <option value="">Auto</option>
-                    <option value="llama-3.1-8b-instant">Llama 3.1 8B (Groq)</option>
-                    <option value="gemma-3-27b">Gemma 3 27B (Google)</option>
-                    <option value="mistral-small">Mistral Small</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Max Retries</label>
-                <input type="number" class="form-input" id="max-retries" value="3" min="0" max="10">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Retry Delay (seconds)</label>
-                <input type="number" class="form-input" id="retry-delay" value="2.0" step="0.5" min="0.5" max="30">
-            </div>
-        </div>
-        <button class="btn btn-primary mt-md" onclick="saveApiSettings()">Save Configuration</button>
-    </div>
-    
-    <!-- Caching Settings -->
-    <div class="card mb-xl">
-        <h3 class="card-title mb-md">Caching</h3>
-        <div class="grid grid-cols-2">
-            <div class="form-group">
-                <label class="form-label">Enable Response Caching</label>
-                <select class="form-select" id="enable-caching">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Cache TTL (seconds)</label>
-                <input type="number" class="form-input" id="cache-ttl" value="3600" min="60" max="86400">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Enable Embedding Cache</label>
-                <select class="form-select" id="enable-embedding-cache">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Enable Image Cache</label>
-                <select class="form-select" id="enable-image-cache">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                </select>
-            </div>
-        </div>
-        <button class="btn btn-secondary mt-md" onclick="clearCache()">🗑️ Clear All Cache</button>
-    </div>
-    
-    <!-- Health Monitoring -->
-    <div class="card mb-xl">
-        <h3 class="card-title mb-md">Health Monitoring</h3>
-        <div class="grid grid-cols-2">
-            <div class="form-group">
-                <label class="form-label">Enable Health Checks</label>
-                <select class="form-select" id="enable-health-monitoring">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Check Interval (seconds)</label>
-                <input type="number" class="form-input" id="health-check-interval" value="60" min="10" max="600">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Enable Auto-Fallback</label>
-                <select class="form-select" id="enable-auto-fallback">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Fallback Threshold (ms)</label>
-                <input type="number" class="form-input" id="fallback-threshold" value="5000" min="1000" max="30000">
-            </div>
-        </div>
-    </div>
-    
-    <!-- UI Preferences -->
-    <div class="card mb-xl">
-        <h3 class="card-title mb-md">UI Preferences</h3>
-        <div class="grid grid-cols-2">
-            <div class="form-group">
-                <label class="form-label">Theme</label>
-                <select class="form-select" id="ui-theme" onchange="updateTheme(this.value)">
-                    <option value="dark">Dark</option>
-                    <option value="light">Light</option>
-                    <option value="system">System</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Sidebar Position</label>
-                <select class="form-select" id="sidebar-position">
-                    <option value="left">Left</option>
-                    <option value="right">Right</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Compact Mode</label>
-                <select class="form-select" id="compact-mode">
-                    <option value="false">Disabled</option>
-                    <option value="true">Enabled</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Show Tooltips</label>
-                <select class="form-select" id="show-tooltips">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                </select>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Danger Zone -->
-    <div class="card" style="border-color: var(--color-accent-error);">
-        <h3 class="card-title mb-md" style="color: var(--color-accent-error);">⚠️ Danger Zone</h3>
-        <p class="text-sm mb-md">These actions cannot be undone. Please be careful.</p>
-        <div class="flex gap-md">
-            <button class="btn btn-secondary" style="border-color: var(--color-accent-error); color: var(--color-accent-error);" onclick="resetAllSettings()">
-                Reset All Settings
-            </button>
-            <button class="btn btn-secondary" style="border-color: var(--color-accent-error); color: var(--color-accent-error);" onclick="clearAllData()">
-                Clear All Data
-            </button>
-        </div>
-    </div>
+<div class="page-header">
+  <div>
+    <div class="page-eyebrow">{{ icon('settings') }} Preferences &amp; runtime</div>
+    <h1 class="page-title">Settings</h1>
+    <p class="page-subtitle">UI preferences are saved in your browser. Server configuration and provider credentials are read from the running process.</p>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-secondary btn-sm" data-copy="{{ request.url.scheme }}://{{ request.url.netloc }}/api/v1" data-copy-label="API base URL copied">{{ icon('copy') }} API base URL</button>
+  </div>
 </div>
+
+<section class="section">
+  <div class="section-head"><div><h2 class="section-title">Appearance &amp; behavior</h2><p class="section-note">Applied instantly and remembered on this device.</p></div></div>
+  <div class="card">
+    <div class="card-body grid grid-2">
+      <div class="field">
+        <label class="field-label">Color theme</label>
+        <div class="segmented" id="theme-segmented">
+          <button data-theme-choice="dark" class="active">Dark</button>
+          <button data-theme-choice="light">Light</button>
+        </div>
+        <span class="field-hint">Follows your system preference until you choose explicitly.</span>
+      </div>
+      <div class="field">
+        <label class="field-label">Layout density</label>
+        <label class="switch" style="min-height:36px"><input type="checkbox" id="compact-density"><span class="switch-track"></span><span>Compact spacing</span></label>
+        <span class="field-hint">Tighter tables, cards, and navigation.</span>
+      </div>
+      <div class="field">
+        <label class="field-label">Chat streaming</label>
+        <label class="switch" style="min-height:36px"><input type="checkbox" id="chat-streaming" checked><span class="switch-track"></span><span>Stream tokens by default</span></label>
+        <span class="field-hint">Toggle per session in the Chat Playground.</span>
+      </div>
+      <div class="field">
+        <label class="field-label">Dashboard auto-refresh</label>
+        <label class="switch" style="min-height:36px"><input type="checkbox" id="dash-autorefresh" checked><span class="switch-track"></span><span>Refresh live metrics</span></label>
+        <span class="field-hint">Applies to Dashboard and Health pages.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div><h2 class="section-title">Provider credentials</h2><p class="section-note">Keys are read from environment variables of the server process — never from the browser.</p></div>
+    <span class="badge badge-accent tabular" id="keys-summary">—</span>
+  </div>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Provider</th><th>Status</th><th>Environment variable</th><th class="text-right">Action</th></tr></thead>
+        <tbody id="keys-body"><tr><td colspan="4" style="padding:28px;text-align:center;color:var(--text-muted)">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><div><h2 class="section-title">Runtime snapshot</h2><p class="section-note">Read-only telemetry from the active server.</p></div></div>
+  <div class="grid grid-4">
+    <div class="stat-card"><div class="stat-label">Providers registered</div><div class="stat-value tabular" id="rt-providers">—</div></div>
+    <div class="stat-card"><div class="stat-label">Load balancing</div><div class="stat-value" style="font-size:1.15rem" id="rt-strategy">—</div></div>
+    <div class="stat-card"><div class="stat-label">Max concurrency</div><div class="stat-value tabular" id="rt-concurrency">—</div></div>
+    <div class="stat-card"><div class="stat-label">Telemetry window</div><div class="stat-value tabular" id="rt-window">—</div></div>
+  </div>
+  <div class="card mt-4">
+    <div class="card-header"><div class="card-title">Observability endpoints</div></div>
+    <div class="card-body row">
+      <button class="btn btn-secondary btn-sm" data-copy="{{ request.url.scheme }}://{{ request.url.netloc }}/api/v1/metrics/prometheus" data-copy-label="Prometheus URL copied">{{ icon('copy') }} /api/v1/metrics/prometheus</button>
+      <a href="/docs" class="btn btn-secondary btn-sm">{{ icon('external') }} OpenAPI docs</a>
+      <button class="btn btn-secondary btn-sm" id="reset-circuits">{{ icon('shield') }} Reset circuit breakers</button>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head"><div><h2 class="section-title">Local data</h2><p class="section-note">Only affects this browser; server metrics and caches are untouched.</p></div></div>
+  <div class="card" style="border-color:var(--danger-border)">
+    <div class="card-body row-between">
+      <div><h3 class="mb-2" style="color:var(--danger)">Clear local preferences &amp; chat history</h3><p class="text-sm">Removes saved theme, density, and chat conversations stored in localStorage.</p></div>
+      <button class="btn btn-danger btn-sm" id="clear-local">{{ icon('trash') }} Clear local data</button>
+    </div>
+  </div>
+</section>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-// Load saved settings
-document.addEventListener('DOMContentLoaded', () => {
-    const settings = JSON.parse(localStorage.getItem('free-llm-settings') || '{}');
-    
-    // Apply saved settings
-    Object.entries(settings).forEach(([key, value]) => {
-        const element = document.getElementById(key.replace(/_/g, '-'));
-        if (element) {
-            element.value = value;
-        }
+(function () {
+  const { api, $, prefs, setTheme, setDensity, toast, formatNumber, escapeHtml, icon, openModal, closeModal } = App;
+
+  function syncUI() {
+    const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+    document.querySelectorAll('[data-theme-choice]').forEach(b => b.classList.toggle('active', b.dataset.themeChoice === theme));
+    $('#compact-density').checked = document.documentElement.classList.contains('density-compact');
+    $('#chat-streaming').checked = prefs.get('chat.stream', true);
+    $('#dash-autorefresh').checked = prefs.get('dash.autorefresh', true);
+  }
+
+  document.querySelectorAll('[data-theme-choice]').forEach(b => b.addEventListener('click', () => {
+    setTheme(b.dataset.themeChoice);
+    syncUI();
+  }));
+  $('#compact-density').addEventListener('change', e => setDensity(e.target.checked));
+  $('#chat-streaming').addEventListener('change', e => prefs.set('chat.stream', e.target.checked));
+  $('#dash-autorefresh').addEventListener('change', e => prefs.set('dash.autorefresh', e.target.checked));
+  document.addEventListener('llm:themechange', syncUI);
+  document.addEventListener('llm:densitychange', syncUI);
+
+  $('#reset-circuits').addEventListener('click', async () => {
+    try {
+      await api.post('/api/v1/circuits/reset');
+      toast('All circuit breakers reset', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  });
+
+  $('#clear-local').addEventListener('click', () => {
+    openModal('Clear local data?', 'This cannot be undone', `
+      <p class="mb-4">This removes your saved theme, density, UI preferences, and chat conversations from this browser. It does not affect the server.</p>
+      <div class="row"><button class="btn btn-danger" id="confirm-clear">Yes, clear local data</button><button class="btn btn-secondary" id="cancel-clear">Cancel</button></div>`);
+    $('#cancel-clear').addEventListener('click', closeModal);
+    $('#confirm-clear').addEventListener('click', () => {
+      try { localStorage.clear(); } catch (e) {}
+      location.reload();
     });
-});
+  });
 
-function saveApiSettings() {
-    const settings = {
-        defaultProvider: document.getElementById('default-provider').value,
-        defaultModel: document.getElementById('default-model').value,
-        maxRetries: parseInt(document.getElementById('max-retries').value),
-        retryDelay: parseFloat(document.getElementById('retry-delay').value),
-        enableCaching: document.getElementById('enable-caching').value === 'true',
-        cacheTtl: parseInt(document.getElementById('cache-ttl').value),
-        enableEmbeddingCache: document.getElementById('enable-embedding-cache').value === 'true',
-        enableImageCache: document.getElementById('enable-image-cache').value === 'true',
-        enableHealthMonitoring: document.getElementById('enable-health-monitoring').value === 'true',
-        healthCheckInterval: parseInt(document.getElementById('health-check-interval').value),
-        enableAutoFallback: document.getElementById('enable-auto-fallback').value === 'true',
-        fallbackThreshold: parseInt(document.getElementById('fallback-threshold').value),
-    };
-    
-    localStorage.setItem('free-llm-settings', JSON.stringify(settings));
-    showNotification('Settings saved successfully!', 'success');
-}
-
-function clearCache() {
-    if (confirm('Are you sure you want to clear all cached data?')) {
-        localStorage.removeItem('free-llm-cache');
-        showNotification('Cache cleared successfully!', 'success');
+  async function load() {
+    try {
+      const [keys, stats] = await Promise.all([api.get('/api/v1/keys'), api.get('/api/v1/stats/')]);
+      const entries = Object.entries(keys.providers || {}).sort((a, b) => a[0].localeCompare(b[0]));
+      $('#keys-summary').textContent = `${keys.configured || 0} of ${keys.total || entries.length} configured`;
+      $('#keys-body').innerHTML = entries.map(([name, configured]) => {
+        const env = name.toUpperCase() + '_API_KEY';
+        return `<tr>
+          <td class="strong mono">${escapeHtml(name)}</td>
+          <td>${configured ? '<span class="badge badge-success"><span class="dot"></span>Configured</span>' : '<span class="badge"><span class="dot"></span>Not set</span>'}</td>
+          <td class="mono text-xs">${escapeHtml(env)}</td>
+          <td class="text-right">${configured
+            ? '<span class="text-xs text-muted">Active</span>'
+            : `<button class="btn btn-ghost btn-sm" data-copy="export ${escapeHtml(env)}='your-key'" data-copy-label="Export command copied">${icon('copy')} Copy export</button>`}</td>
+        </tr>`;
+      }).join('');
+      $('#rt-providers').textContent = formatNumber(stats.providers ? stats.providers.total : 0);
+      const lb = stats.orchestrator && stats.orchestrator.load_balancer;
+      $('#rt-strategy').textContent = lb && lb.strategy ? lb.strategy : '—';
+      $('#rt-concurrency').textContent = stats.rate_limiter ? formatNumber(stats.rate_limiter.max_concurrent || 0) : '—';
+      $('#rt-window').textContent = stats.telemetry ? formatNumber(stats.telemetry.window_size || 0) : '0';
+    } catch (e) {
+      $('#keys-body').innerHTML = `<tr><td colspan="4">${App.errorBanner(e.message, 'Retry')}</td></tr>`;
     }
-}
-
-function updateTheme(theme) {
-    if (theme === 'system') {
-        const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-theme', systemTheme);
-    } else {
-        document.documentElement.setAttribute('data-theme', theme);
-    }
-    localStorage.setItem('theme', theme);
-}
-
-function resetAllSettings() {
-    if (confirm('Are you sure you want to reset all settings to defaults?')) {
-        localStorage.removeItem('free-llm-settings');
-        location.reload();
-    }
-}
-
-function clearAllData() {
-    if (confirm('Are you sure you want to clear all data? This will remove:\n- All cached responses\n- All settings\n- Chat history\n\nThis action cannot be undone!')) {
-        localStorage.clear();
-        showNotification('All data cleared. Reloading...', 'warning');
-        setTimeout(() => location.reload(), 1000);
-    }
-}
-
-function showNotification(message, type = 'info') {
-    const notification = document.createElement('div');
-    notification.textContent = message;
-    notification.style.cssText = `
-        position: fixed;
-        bottom: 20px;
-        right: 20px;
-        padding: 12px 24px;
-        background: var(--color-bg-elevated);
-        border: 1px solid ${type === 'success' ? 'var(--color-accent-success)' : type === 'error' ? 'var(--color-accent-error)' : 'var(--color-border-medium)'};
-        border-radius: var(--radius-lg);
-        color: var(--color-text-primary);
-        z-index: 1000;
-        animation: slideUp 0.3s ease;
-    `;
-    document.body.appendChild(notification);
-    setTimeout(() => notification.remove(), 3000);
-}
+  }
+  syncUI();
+  load();
+})();
 </script>
 {% endblock %}

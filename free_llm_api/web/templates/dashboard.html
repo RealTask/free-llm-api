@@ -1,155 +1,169 @@
 {% extends "base.html" %}
-
-{% block title %}Dashboard - Free LLM API{% endblock %}
-{% block active_page %}dashboard{% endblock %}
+{% block title %}Dashboard · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up">
-    <div class="flex justify-between items-center mb-xl">
-        <h1>Dashboard</h1>
-        <button class="btn btn-primary" onclick="refreshStats()">↻ Refresh</button>
+<div class="page-header">
+  <div>
+    <div class="page-eyebrow">{{ icon('activity') }} Live telemetry</div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-subtitle">Rolling-window request metrics, latency percentiles, cache performance, and provider usage — straight from the running server.</p>
+  </div>
+  <div class="page-actions">
+    <label class="switch" title="Auto-refresh every 15 seconds">
+      <input type="checkbox" id="auto-refresh" checked>
+      <span class="switch-track"></span>
+      <span class="text-xs">Auto-refresh</span>
+    </label>
+    <button class="btn btn-secondary btn-sm" id="refresh-btn">{{ icon('refresh') }} Refresh</button>
+    <button class="btn btn-secondary btn-sm" data-copy="{{ request.url.scheme }}://{{ request.url.netloc }}/api/v1/metrics/prometheus" data-copy-label="Prometheus endpoint copied">{{ icon('copy') }} Prometheus URL</button>
+  </div>
+</div>
+
+<div class="stat-grid mb-6">
+  <div class="stat-card">
+    <div class="stat-label">{{ icon('activity') }} Requests in window</div>
+    <div class="stat-value tabular" id="kpi-requests">—</div>
+    <div class="stat-foot" id="kpi-requests-foot">Loading…</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{ icon('shield') }} Success rate</div>
+    <div class="stat-value tabular" id="kpi-success">—</div>
+    <div class="stat-foot" id="kpi-success-foot">Loading…</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{ icon('clock') }} Latency (avg / p95)</div>
+    <div class="stat-value tabular" id="kpi-latency">—</div>
+    <div class="stat-foot" id="kpi-latency-foot">p50 / p99 percentiles</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">{{ icon('database') }} Cache hit rate</div>
+    <div class="stat-value tabular" id="kpi-cache">—</div>
+    <div class="stat-foot" id="kpi-cache-foot">Response cache</div>
+  </div>
+</div>
+
+<div id="dashboard-banner" class="mb-6"></div>
+
+<div class="grid grid-main section">
+  <div class="card">
+    <div class="card-header">
+      <div><div class="card-title">Requests by provider</div><div class="card-subtitle">Distribution across the current telemetry window</div></div>
+      <span class="badge badge-accent" id="provider-count-badge">0 providers</span>
     </div>
-    
-    <!-- Stats Overview -->
-    <div class="stats-grid mb-xl">
-        <div class="stat-card">
-            <div class="stat-value" id="total-requests">0</div>
-            <div class="stat-label">Total Requests</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" id="avg-latency">0ms</div>
-            <div class="stat-label">Avg Latency</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" id="cache-hit-rate">0%</div>
-            <div class="stat-label">Cache Hit Rate</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" id="success-rate">100%</div>
-            <div class="stat-label">Success Rate</div>
-        </div>
+    <div class="card-body" id="provider-distribution"></div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <div><div class="card-title">Operations &amp; tokens</div><div class="card-subtitle">Workload mix and token usage</div></div>
     </div>
-    
-    <!-- Charts Section -->
-    <div class="grid grid-cols-2 mb-xl">
-        <div class="card">
-            <h3 class="card-title mb-md">Request Volume (Last 24h)</h3>
-            <div id="request-chart" style="height: 200px; display: flex; align-items: flex-end; gap: 4px;">
-                <!-- Chart bars will be inserted here -->
-            </div>
-        </div>
-        <div class="card">
-            <h3 class="card-title mb-md">Provider Distribution</h3>
-            <div id="provider-chart" style="height: 200px; display: flex; flex-direction: column; justify-content: center; gap: 12px;">
-                <!-- Provider distribution will be inserted here -->
-            </div>
-        </div>
+    <div class="card-body" id="operations-donut"></div>
+    <div class="card-footer row-between text-xs">
+      <span class="text-muted">Input tokens</span><strong class="tabular" id="tokens-in">0</strong>
+      <span class="text-muted">Output tokens</span><strong class="tabular" id="tokens-out">0</strong>
     </div>
-    
-    <!-- Recent Activity -->
-    <div class="card mb-xl">
-        <h3 class="card-title mb-md">Recent Activity</h3>
-        <div class="table-container">
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Time</th>
-                        <th>Provider</th>
-                        <th>Model</th>
-                        <th>Latency</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody id="recent-activity">
-                    <tr>
-                        <td colspan="5" class="text-center">Loading...</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    
-    <!-- Provider Health -->
-    <div class="card">
-        <h3 class="card-title mb-md">Provider Health Status</h3>
-        <div class="grid grid-cols-3" id="provider-health">
-            <!-- Provider health cards will be inserted here -->
-        </div>
-    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div><div class="card-title">Provider performance</div><div class="card-subtitle">Reliability and latency by provider</div></div>
+    <a href="/health" class="btn btn-ghost btn-sm">{{ icon('heart') }} Health &amp; circuits</a>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Provider</th>
+          <th class="num">Requests</th>
+          <th class="num">Success rate</th>
+          <th class="num">Avg latency</th>
+          <th class="num">P95 latency</th>
+          <th class="num">Tokens</th>
+        </tr>
+      </thead>
+      <tbody id="performance-body">
+        <tr><td colspan="6" style="padding:28px;text-align:center;color:var(--text-muted)">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-async function refreshStats() {
+(function () {
+  const { api, $, formatNumber, formatLatency, formatCompact, barList, donut, escapeHtml, statusBadge, sparkline } = App;
+  const COLORS = ['var(--accent)', '#8b5cf6', 'var(--success)', 'var(--warning)', 'var(--info)', 'var(--danger)'];
+  let timer = null;
+
+  async function loadDashboard() {
+    const btn = $('#refresh-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Refreshing';
     try {
-        const [stats, health] = await Promise.all([
-            fetch('/api/v1/stats/').then(r => r.json()),
-            fetch('/api/v1/health/').then(r => r.json())
-        ]);
-        
-        // Update stats
-        document.getElementById('total-requests').textContent = stats.total_requests?.toLocaleString() || '0';
-        document.getElementById('avg-latency').textContent = Math.round(stats.avg_latency_ms || 0) + 'ms';
-        document.getElementById('cache-hit-rate').textContent = Math.round((stats.cache_hit_rate || 0) * 100) + '%';
-        
-        // Update provider health
-        const healthContainer = document.getElementById('provider-health');
-        healthContainer.innerHTML = Object.entries(health.providers || {})
-            .map(([name, status]) => `
-                <div class="card" style="padding: var(--spacing-md);">
-                    <div class="flex justify-between items-center mb-sm">
-                        <span class="font-semibold">${name}</span>
-                        <div class="status-badge ${status.status === 'healthy' ? 'status-success' : 'status-error'}">
-                            <span class="status-dot"></span>
-                            <span>${status.status}</span>
-                        </div>
-                    </div>
-                    <p class="text-xs text-secondary">Latency: ${Math.round(status.latency_ms || 0)}ms</p>
-                </div>
-            `).join('');
-            
-    } catch (error) {
-        console.error('Failed to refresh stats:', error);
+      const [metrics, stats] = await Promise.all([api.get('/api/v1/metrics'), api.get('/api/v1/stats/')]);
+      const cache = (stats.cache && stats.cache.response_cache) || {};
+      const latency = metrics.latency_ms || {};
+      const tokens = metrics.tokens || {};
+      const providers = metrics.by_provider || {};
+      const ops = metrics.by_operation || {};
+
+      $('#kpi-requests').textContent = formatNumber(metrics.requests || 0);
+      $('#kpi-requests-foot').textContent = `${formatNumber(metrics.total_requests_all_time || 0)} total all time · ${formatNumber(metrics.cache_hits || 0)} cache hits`;
+      $('#kpi-success').textContent = `${((metrics.success_rate == null ? 1 : metrics.success_rate) * 100).toFixed(1)}%`;
+      $('#kpi-success-foot').textContent = `${formatNumber(metrics.successes || 0)} succeeded · ${formatNumber(metrics.failures || 0)} failed`;
+      $('#kpi-latency').textContent = `${formatLatency(latency.avg)} / ${formatLatency(latency.p95)}`;
+      $('#kpi-latency-foot').textContent = `p50 ${formatLatency(latency.p50)} · p99 ${formatLatency(latency.p99)}`;
+      $('#kpi-cache').textContent = `${Math.round((cache.hit_rate || 0) * 100)}%`;
+      $('#kpi-cache-foot').textContent = `${formatNumber(cache.hits || 0)} hits · ${formatNumber(cache.size || 0)} entries`;
+      $('#tokens-in').textContent = formatNumber(tokens.input || 0);
+      $('#tokens-out').textContent = formatNumber(tokens.output || 0);
+
+      const pEntries = Object.entries(providers).sort((a, b) => b[1].requests - a[1].requests);
+      $('#provider-count-badge').textContent = `${pEntries.length} provider${pEntries.length === 1 ? '' : 's'}`;
+      $('#provider-distribution').innerHTML = barList(
+        pEntries.map(([name, data]) => ({ label: name, value: data.requests })),
+        formatNumber
+      );
+
+      const opEntries = Object.entries(ops).sort((a, b) => b[1] - a[1]);
+      $('#operations-donut').innerHTML = donut(
+        opEntries.map(([name, value], i) => ({ label: name, value, color: COLORS[i % COLORS.length] })),
+        'operations',
+        formatCompact(metrics.requests || 0)
+      );
+
+      $('#dashboard-banner').innerHTML = (metrics.requests || 0) === 0
+        ? `<div class="banner banner-info">${App.icon('info')}<div><strong>No requests recorded yet.</strong> Telemetry updates as soon as you send a request from the <a href="/chat" style="font-weight:600">Chat Playground</a> or the API. <a href="/docs" style="font-weight:600">API reference →</a></div></div>`
+        : '';
+
+      $('#performance-body').innerHTML = pEntries.length ? pEntries.map(([name, d]) => `
+        <tr>
+          <td class="strong">${escapeHtml(name)}</td>
+          <td class="num mono">${formatNumber(d.requests)}</td>
+          <td class="num"><span class="badge ${(d.success_rate || 0) >= 0.95 ? 'badge-success' : (d.success_rate || 0) >= 0.8 ? 'badge-warning' : 'badge-danger'}">${((d.success_rate || 0) * 100).toFixed(1)}%</span></td>
+          <td class="num mono">${formatLatency(d.avg_latency_ms)}</td>
+          <td class="num mono">${formatLatency(d.p95_latency_ms)}</td>
+          <td class="num mono">${formatNumber(d.tokens || 0)}</td>
+        </tr>`).join('')
+        : `<tr><td colspan="6">${App.emptyState('Nothing to show yet', 'Provider performance will appear once requests are sent.', '', 'bar-chart')}</td></tr>`;
+    } catch (e) {
+      $('#dashboard-banner').innerHTML = App.errorBanner(e.message, 'Reload');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = App.icon('refresh') + ' Refresh';
     }
-}
+  }
 
-// Generate sample chart data
-function generateChartBars() {
-    const chart = document.getElementById('request-chart');
-    const hours = 24;
-    let html = '';
-    for (let i = 0; i < hours; i++) {
-        const height = Math.random() * 100 + 20;
-        html += `<div style="flex: 1; background: linear-gradient(180deg, #3b82f6 0%, #8b5cf6 100%); border-radius: 4px 4px 0 0; height: ${height}%; opacity: 0.8;" title="Hour ${i}"></div>`;
-    }
-    chart.innerHTML = html;
-}
-
-// Generate provider distribution
-function generateProviderDistribution() {
-    const providers = ['Groq', 'Google AI', 'OpenRouter', 'Mistral', 'Others'];
-    const colors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444'];
-    const chart = document.getElementById('provider-chart');
-    
-    chart.innerHTML = providers.map((provider, i) => {
-        const percentage = Math.random() * 40 + 10;
-        return `
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <div style="width: 12px; height: 12px; border-radius: 3px; background: ${colors[i]}"></div>
-                <span style="flex: 1; font-size: 0.875rem;">${provider}</span>
-                <span style="font-size: 0.875rem; color: var(--color-text-secondary);">${percentage.toFixed(1)}%</div>
-            </div>
-        `;
-    }).join('');
-}
-
-// Initialize dashboard
-document.addEventListener('DOMContentLoaded', () => {
-    generateChartBars();
-    generateProviderDistribution();
-    refreshStats();
-    setInterval(refreshStats, 30000); // Refresh every 30 seconds
-});
+  $('#refresh-btn').addEventListener('click', loadDashboard);
+  $('#auto-refresh').checked = App.prefs.get('dash.autorefresh', true);
+  $('#auto-refresh').addEventListener('change', e => {
+    clearInterval(timer);
+    App.prefs.set('dash.autorefresh', e.target.checked);
+    if (e.target.checked) timer = setInterval(loadDashboard, 15000);
+  });
+  if ($('#auto-refresh').checked) timer = setInterval(loadDashboard, 15000);
+  loadDashboard();
+})();
 </script>
 {% endblock %}

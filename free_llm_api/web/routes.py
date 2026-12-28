@@ -24,6 +24,19 @@ templates_path = os.path.join(os.path.dirname(__file__), 'templates')
 templates = Jinja2Templates(directory=templates_path)
 
 
+def _ui_icon(name: str, cls: str = ""):
+    """Render an inline SVG sprite icon as safe HTML in templates."""
+    from markupsafe import Markup
+    safe_name = "".join(ch for ch in str(name) if ch.isalnum() or ch == "_")
+    safe_cls = f' class="{cls}"' if cls else ""
+    return Markup(
+        f'<svg{safe_cls} aria-hidden="true"><use href="#i-{safe_name}"></use></svg>'
+    )
+
+
+templates.env.globals["icon"] = _ui_icon
+
+
 # Models for request/response
 class ChatRequest(BaseModel):
     """Request model for chat endpoint."""

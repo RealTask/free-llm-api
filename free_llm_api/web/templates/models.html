@@ -1,127 +1,143 @@
 {% extends "base.html" %}
-
-{% block title %}Models - Free LLM API{% endblock %}
-{% block active_page %}models{% endblock %}
+{% block title %}Models · Free LLM API{% endblock %}
 
 {% block content %}
-<div class="animate-slide-up">
-    <div class="flex justify-between items-center mb-xl">
-        <h1>Available Models</h1>
-        <div class="flex gap-md">
-            <input type="text" class="form-input" id="search-input" placeholder="Search models..." 
-                oninput="filterModels()" style="width: 250px;">
-            <select class="form-select" id="provider-filter" onchange="filterModels()" style="width: auto;">
-                <option value="">All Providers</option>
-            </select>
-            <button class="btn btn-primary" onclick="loadModels()">↻ Refresh</button>
-        </div>
+<div class="page-header">
+  <div>
+    <div class="page-eyebrow">{{ icon('cube') }} Model catalog</div>
+    <h1 class="page-title">Models</h1>
+    <p class="page-subtitle">Search the unified catalog across all providers. Copy a model ID or jump straight into the playground.</p>
+  </div>
+  <div class="page-actions">
+    <span class="badge badge-accent tabular" id="total-badge">— models</span>
+    <button class="btn btn-secondary btn-sm" id="refresh-btn">{{ icon('refresh') }} Refresh</button>
+  </div>
+</div>
+
+<div class="toolbar mb-5">
+  <div class="search-field">{{ icon('search') }}<input class="input" id="search" type="search" placeholder="Search model ID, description, or tag…" aria-label="Search models"></div>
+  <select class="select" id="provider-filter" style="width:auto" aria-label="Filter by provider"><option value="">All providers</option></select>
+  <select class="select" id="category-filter" style="width:auto" aria-label="Filter by category"><option value="">All categories</option></select>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Model</th>
+          <th>Provider</th>
+          <th>Category</th>
+          <th>Parameters</th>
+          <th class="num">Context</th>
+          <th>Tags</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody id="models-body">
+        <tr><td colspan="7" style="padding:28px;text-align:center;color:var(--text-muted)">Loading models…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer">
+    <span id="results-info">—</span>
+    <div class="row" style="gap:6px">
+      <button class="btn btn-secondary btn-sm" id="prev-page" disabled>Previous</button>
+      <span id="page-info" class="tabular">1 / 1</span>
+      <button class="btn btn-secondary btn-sm" id="next-page" disabled>Next</button>
     </div>
-    
-    <!-- Models Table -->
-    <div class="card">
-        <div class="table-container">
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Model Name</th>
-                        <th>Provider</th>
-                        <th>Category</th>
-                        <th>Capabilities</th>
-                        <th>Context Length</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="models-table">
-                    <tr>
-                        <td colspan="7" class="text-center">Loading models...</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
+  </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-let allModels = [];
+(function () {
+  const { api, $, escapeHtml, formatNumber, formatCompact, icon } = App;
+  const PAGE_SIZE = 25;
+  let all = [], page = 1;
 
-async function loadModels() {
-    const tbody = document.getElementById('models-table');
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center">Loading models...</td></tr>';
-    
+  function filtered() {
+    const q = $('#search').value.trim().toLowerCase();
+    const provider = $('#provider-filter').value;
+    const category = $('#category-filter').value;
+    return all.filter(m => {
+      if (provider && m.provider !== provider) return false;
+      if (category && String(m.category || '').toLowerCase() !== category) return false;
+      if (q) {
+        const hay = [m.model, m.provider, m.description, m.category, ...(m.tags || [])].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function render() {
+    const list = filtered();
+    const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    page = Math.min(page, pages);
+    const slice = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    $('#results-info').textContent = `${formatNumber(list.length)} model${list.length === 1 ? '' : 's'} found`;
+    $('#page-info').textContent = `${page} / ${pages}`;
+    $('#prev-page').disabled = page <= 1;
+    $('#next-page').disabled = page >= pages;
+
+    const body = $('#models-body');
+    if (!slice.length) {
+      body.innerHTML = `<tr><td colspan="7">${App.emptyState('No models found', 'Try a different search term or clear the filters.', '', 'cube')}</td></tr>`;
+      return;
+    }
+    body.innerHTML = slice.map(m => {
+      const id = m.model || m.name || '';
+      const chatUrl = `/chat?provider=${encodeURIComponent(m.provider || '')}&model=${encodeURIComponent(id)}`;
+      return `<tr>
+        <td>
+          <div class="row" style="gap:6px;flex-wrap:nowrap">
+            <span class="mono strong truncate" style="max-width:320px" title="${escapeHtml(id)}">${escapeHtml(id)}</span>
+            <button class="btn-icon" style="width:22px;height:22px" title="Copy model ID" data-copy="${escapeHtml(id)}" data-copy-label="Model ID copied">${icon('copy')}</button>
+          </div>
+          ${m.description ? `<div class="text-xs text-muted truncate" style="max-width:380px;margin-top:2px" title="${escapeHtml(m.description)}">${escapeHtml(m.description)}</div>` : ''}
+        </td>
+        <td><a href="/providers?highlight=${encodeURIComponent(m.provider || '')}" class="mono">${escapeHtml(m.provider || '—')}</a></td>
+        <td><span class="badge">${escapeHtml(m.category || 'general')}</span></td>
+        <td class="mono">${escapeHtml(m.parameters || '—')}</td>
+        <td class="num mono">${m.context_window ? formatCompact(m.context_window) : '—'}</td>
+        <td>${(m.tags || []).slice(0, 3).map(t => `<span class="badge badge-mono">${escapeHtml(t)}</span>`).join(' ') || '<span class="text-muted">—</span>'}</td>
+        <td class="text-right"><a href="${chatUrl}" class="btn btn-secondary btn-sm">Try ${icon('arrow-right')}</a></td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function load() {
+    $('#models-body').innerHTML = '<tr><td colspan="7" style="padding:28px;text-align:center"><span class="spinner"></span> Loading…</td></tr>';
     try {
-        const response = await fetch('/api/v1/models/');
-        const data = await response.json();
-        allModels = data.models || [];
-        
-        // Populate provider filter
-        const providers = [...new Set(allModels.map(m => m.provider))];
-        const providerFilter = document.getElementById('provider-filter');
-        providerFilter.innerHTML = '<option value="">All Providers</option>' +
-            providers.map(p => `<option value="${p}">${p}</option>`).join('');
-        
-        renderModels(allModels);
-        
-    } catch (error) {
-        console.error('Failed to load models:', error);
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center">Failed to load models</td></tr>';
+      const [data, keys] = await Promise.all([
+        api.get('/api/v1/models/'),
+        api.get('/api/v1/keys').catch(() => ({ providers: {} })),
+      ]);
+      all = data.models || [];
+      $('#total-badge').textContent = `${formatNumber(all.length)} models`;
+      const providers = [...new Set(all.map(m => m.provider).filter(Boolean))].sort();
+      const categories = [...new Set(all.map(m => m.category).filter(Boolean))].sort();
+      $('#provider-filter').innerHTML = '<option value="">All providers</option>' + providers.map(p =>
+        `<option value="${escapeHtml(p)}">${escapeHtml(p)}${keys.providers && keys.providers[p] ? ' · key set' : ''}</option>`).join('');
+      const cat = $('#category-filter').value;
+      $('#category-filter').innerHTML = '<option value="">All categories</option>' + categories.map(c =>
+        `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      $('#category-filter').value = cat;
+      render();
+    } catch (e) {
+      $('#models-body').innerHTML = `<tr><td colspan="7">${App.errorBanner(e.message, 'Retry')}</td></tr>`;
     }
-}
+  }
 
-function renderModels(models) {
-    const tbody = document.getElementById('models-table');
-    
-    if (models.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center">No models found</td></tr>';
-        return;
-    }
-    
-    tbody.innerHTML = models.map(model => `
-        <tr>
-            <td><strong>${model.name || model.model}</strong></td>
-            <td>${model.provider || 'Unknown'}</td>
-            <td>${model.category || 'LLM'}</td>
-            <td>${(model.capabilities || []).join(', ') || 'N/A'}</td>
-            <td>${model.context_length || 'N/A'}</td>
-            <td>
-                <div class="status-badge status-success">
-                    <span class="status-dot"></span>
-                    <span>Available</span>
-                </div>
-            </td>
-            <td>
-                <a href="/chat?model=${encodeURIComponent(model.name || model.model)}&provider=${model.provider}" 
-                   class="btn btn-primary btn-sm">
-                    Use →
-                </a>
-            </td>
-        </tr>
-    `).join('');
-}
-
-function filterModels() {
-    const search = document.getElementById('search-input').value.toLowerCase();
-    const provider = document.getElementById('provider-filter').value;
-    
-    let filtered = allModels;
-    
-    if (search) {
-        filtered = filtered.filter(m => 
-            (m.name || m.model || '').toLowerCase().includes(search) ||
-            (m.description || '').toLowerCase().includes(search)
-        );
-    }
-    
-    if (provider) {
-        filtered = filtered.filter(m => m.provider === provider);
-    }
-    
-    renderModels(filtered);
-}
-
-// Load models on page load
-document.addEventListener('DOMContentLoaded', loadModels);
+  $('#search').addEventListener('input', App.debounce(() => { page = 1; render(); }, 100));
+  $('#provider-filter').addEventListener('change', () => { page = 1; render(); });
+  $('#category-filter').addEventListener('change', () => { page = 1; render(); });
+  $('#prev-page').addEventListener('click', () => { page--; render(); });
+  $('#next-page').addEventListener('click', () => { page++; render(); });
+  $('#refresh-btn').addEventListener('click', load);
+  load();
+})();
 </script>
 {% endblock %}

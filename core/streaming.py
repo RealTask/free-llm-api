@@ -451,7 +451,7 @@ class StreamAggregator:
         while True:
             stream_name, stream = stream_list[index]
             try:
-                chunk = await anext(stream)
+                chunk = await stream.__anext__()
                 yield {stream_name: chunk}
                 index = (index + 1) % len(stream_list)
             except StopAsyncIteration:
@@ -503,7 +503,7 @@ class StreamAggregator:
     ) -> Optional[StreamChunk]:
         """Consume a single stream."""
         try:
-            return await anext(stream)
+            return await stream.__anext__()
         except StopAsyncIteration:
             return None
     

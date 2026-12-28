@@ -4,13 +4,15 @@ Provider Registry
 Advanced provider registry with dynamic loading, discovery, and management.
 """
 
+from __future__ import annotations
+
 import importlib
 import inspect
 import logging
 import os
 import pkgutil
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Type, Union
+from typing import Any, Dict, List, Optional, Type, Union, TYPE_CHECKING
 from dataclasses import dataclass, field
 from datetime import datetime
 import asyncio
@@ -24,7 +26,8 @@ from .models import (
     ModelCapability,
     RateLimit,
 )
-from providers.base_provider import BaseProvider
+if TYPE_CHECKING:
+    from providers.base_provider import BaseProvider
 
 logger = logging.getLogger(__name__)
 
@@ -32,23 +35,32 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ProviderDiscovery:
     """Provider discovery and dynamic loading."""
-    
+
     search_paths: List[str] = field(default_factory=lambda: [
         "providers.llm",
-        "providers.image", 
+        "providers.image",
         "providers.speech",
         "providers.embeddings",
     ])
-    
+    _cache: Optional[Dict[str, Type[BaseProvider]]] = field(default=None, repr=False)
+    _custom_classes: Dict[str, Type[BaseProvider]] = field(default_factory=dict, repr=False)
+
+    def invalidate(self):
+        """Clear the discovery cache."""
+        self._cache = None
+
     def discover_providers(self) -> Dict[str, Type[BaseProvider]]:
         """
-        Discover all available provider classes.
-        
+        Discover all available provider classes (cached).
+
         Returns:
             Dict[str, Type[BaseProvider]]: Dictionary of provider names to classes
         """
-        providers = {}
-        
+        if self._cache is not None:
+            return self._cache
+
+        providers = dict(self._custom_classes)
+
         for search_path in self.search_paths:
             try:
                 module = importlib.import_module(search_path)
@@ -57,16 +69,19 @@ class ProviderDiscovery:
                 logger.warning(f"Could not import module {search_path}: {e}")
             except Exception as e:
                 logger.error(f"Error discovering providers in {search_path}: {e}")
-        
+
+        self._cache = providers
         return providers
     
     def _discover_from_module(
         self,
         module: Any,
-        providers: Dict[str, Type[BaseProvider]],
+        providers: Dict[str, Type["BaseProvider"]],
         base_path: str
     ):
         """Recursively discover providers from a module."""
+        from providers.base_provider import BaseProvider
+
         # Check if module has provider classes
         for name, obj in inspect.getmembers(module):
             if inspect.isclass(obj) and issubclass(obj, BaseProvider) and obj != BaseProvider:
@@ -427,17 +442,10 @@ class ProviderRegistry:
             provider_class: Provider class
             metadata: Optional metadata
         """
-        # Register the provider class
-        self._discovery.search_paths.append(f"custom.{name}")
-        
-        # Create a module-like object for the provider
-        import types
-        custom_module = types.ModuleType(f"custom.{name}")
-        custom_module.__dict__[name] = provider_class
-        
-        # Add to discovered providers
-        self._discovery._discover_from_module(custom_module, self._providers, f"custom.{name}")
-        
+        # Register the provider class and refresh discovery cache
+        self._discovery._custom_classes[name.lower()] = provider_class
+        self._discovery.invalidate()
+
         # Add metadata
         if metadata:
             self._metadata[name.lower()] = metadata
@@ -532,6 +540,7 @@ class ProviderRegistry:
                 logger.error(f"Error closing provider {name}: {e}")
 
         self._providers.clear()
+        self._initialized = False
         logger.info("Cleaned up provider instances")
 
 

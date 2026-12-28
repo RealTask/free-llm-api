@@ -10,9 +10,9 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse, HTMLResponse
+from fastapi.responses import JSONResponse, StreamingResponse, HTMLResponse, PlainTextResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 import os
 
 from free_llm_api import FreeLLMAPI, get_api
@@ -263,44 +263,30 @@ async def chat_stream(
     This endpoint returns a streaming response for real-time interaction.
     """
     try:
-        # Get provider instance
-        provider = request.provider or api.config.default_provider
-        provider_instance = api.registry.get_provider(provider)
-        if not provider_instance:
-            raise HTTPException(
-                status_code=400,
-                detail={"error": f"Provider {provider} not available"},
-            )
-        
-        # Get model
-        model = request.model or api.config.default_model
-        if not model:
-            available_models = provider_instance.get_available_models()
-            if available_models:
-                model = available_models[0]
-        
-        # Create streaming generator
+        # Create streaming generator (auto-selects provider/model with fallback)
         async def generate():
-            async for chunk in api.stream(
-                messages=request.messages,
-                model=model,
-                provider=provider,
-                temperature=request.temperature,
-                max_tokens=request.max_tokens,
-            ):
-                # Format as SSE
-                data = json.dumps({
-                    "content": chunk.content,
-                    "provider": chunk.provider,
-                    "model": chunk.model,
-                    "chunk_id": chunk.chunk_id,
-                    "finish_reason": chunk.finish_reason,
-                })
-                yield f"data: {data}\n\n"
-            
-            # Send completion event
-            yield "event: complete\ndata: {}\n\n"
-        
+            try:
+                async for chunk in api.stream(
+                    messages=request.messages,
+                    model=request.model,
+                    provider=request.provider,
+                    temperature=request.temperature,
+                    max_tokens=request.max_tokens,
+                ):
+                    data = json.dumps({
+                        "content": chunk.content,
+                        "provider": chunk.provider,
+                        "model": chunk.model,
+                        "chunk_id": chunk.chunk_id,
+                        "finish_reason": chunk.finish_reason,
+                    })
+                    yield f"data: {data}\n\n"
+
+                yield "event: complete\ndata: {}\n\n"
+            except Exception as exc:
+                error_data = json.dumps({"error": str(exc)})
+                yield f"event: error\ndata: {error_data}\n\n"
+
         return StreamingResponse(
             generate(),
             media_type="text/event-stream",
@@ -639,3 +625,160 @@ async def generate_image(
             status_code=500,
             detail={"error": str(e)},
         )
+
+
+# ---------------------------------------------------------------------------
+# Advanced v2.1 routes: JSON, batch, conversations, metrics, keys, circuits
+# ---------------------------------------------------------------------------
+advanced_router = APIRouter()
+
+
+class JsonRequest(BaseModel):
+    messages: Union[str, List[Dict[str, Any]]]
+    json_schema: Optional[Dict[str, Any]] = Field(default=None, alias="schema")
+    max_attempts: int = 3
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    temperature: float = 0.7
+
+
+class BatchRequest(BaseModel):
+    prompts: List[Union[str, List[Dict[str, Any]], Dict[str, Any]]]
+    max_concurrency: int = 5
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    embed: bool = False
+
+
+class ConversationChatRequest(BaseModel):
+    message: str
+    system_prompt: Optional[str] = None
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+
+@advanced_router.post("/chat/json", summary="Structured JSON chat")
+async def chat_json_endpoint(
+    request: JsonRequest,
+    api: FreeLLMAPI = Depends(get_api_instance),
+):
+    try:
+        result = await api.chat_json(
+            request.messages,
+            schema=request.json_schema,
+            max_attempts=request.max_attempts,
+            provider=request.provider,
+            model=request.model,
+            temperature=request.temperature,
+        )
+        if not result.valid:
+            raise HTTPException(status_code=422, detail={"error": result.error})
+        return result.to_dict()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"JSON chat error: {exc}")
+        raise HTTPException(status_code=500, detail={"error": str(exc)})
+
+
+@advanced_router.post("/batch", summary="Run bounded-concurrency batch requests")
+async def batch_endpoint(
+    request: BatchRequest,
+    api: FreeLLMAPI = Depends(get_api_instance),
+):
+    try:
+        kwargs = {
+            "max_concurrency": max(1, min(request.max_concurrency, 50)),
+            "provider": request.provider,
+            "model": request.model,
+        }
+        results = await (
+            api.batch_embed(request.prompts, **kwargs)
+            if request.embed
+            else api.batch_chat(request.prompts, **kwargs)
+        )
+        return {
+            "total": len(results),
+            "succeeded": sum(1 for r in results if r.success),
+            "results": [r.to_dict() for r in results],
+        }
+    except Exception as exc:
+        logger.error(f"Batch error: {exc}")
+        raise HTTPException(status_code=500, detail={"error": str(exc)})
+
+
+@advanced_router.get("/conversations", summary="List conversation sessions")
+async def list_conversations(api: FreeLLMAPI = Depends(get_api_instance)):
+    return {"sessions": api.conversations.list_sessions()}
+
+
+@advanced_router.get("/conversations/{session_id}", summary="Get conversation state")
+async def get_conversation(session_id: str, api: FreeLLMAPI = Depends(get_api_instance)):
+    conv = api.conversation(session_id)
+    return conv.to_dict()
+
+
+@advanced_router.delete("/conversations/{session_id}", summary="Delete conversation")
+async def delete_conversation(session_id: str, api: FreeLLMAPI = Depends(get_api_instance)):
+    deleted = api.conversations.delete(session_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail={"error": "Conversation not found"})
+    return {"deleted": session_id}
+
+
+@advanced_router.post("/conversations/{session_id}/chat", summary="Continue a conversation")
+async def conversation_chat(
+    session_id: str,
+    request: ConversationChatRequest,
+    api: FreeLLMAPI = Depends(get_api_instance),
+):
+    try:
+        result = await api.conversations.chat(
+            session_id,
+            request.message,
+            system_prompt=request.system_prompt,
+            provider=request.provider,
+            model=request.model,
+        )
+        if not result.success:
+            raise HTTPException(status_code=500, detail={"error": result.error})
+        return {
+            "session_id": session_id,
+            "content": result.content,
+            "provider": result.provider,
+            "model": result.model,
+            "latency_ms": result.latency_ms,
+            "messages": api.conversation(session_id).as_messages(),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Conversation error: {exc}")
+        raise HTTPException(status_code=500, detail={"error": str(exc)})
+
+
+@advanced_router.get("/metrics", summary="Get rolling-window telemetry")
+async def get_metrics(api: FreeLLMAPI = Depends(get_api_instance)):
+    return api.get_metrics()
+
+
+@advanced_router.get("/metrics/prometheus", response_class=PlainTextResponse, summary="Prometheus metrics")
+async def get_prometheus_metrics(api: FreeLLMAPI = Depends(get_api_instance)):
+    return PlainTextResponse(api.export_metrics("prometheus"), media_type="text/plain")
+
+
+@advanced_router.get("/keys", summary="Check configured provider credentials")
+async def get_keys(api: FreeLLMAPI = Depends(get_api_instance)):
+    status = api.get_key_status()
+    return {"configured": sum(status.values()), "total": len(status), "providers": status}
+
+
+@advanced_router.get("/circuits", summary="Get circuit breaker states")
+async def get_circuits(api: FreeLLMAPI = Depends(get_api_instance)):
+    return api.circuit_breakers.to_dict()
+
+
+@advanced_router.post("/circuits/reset", summary="Reset circuit breakers")
+async def reset_circuits(provider: Optional[str] = Query(None), api: FreeLLMAPI = Depends(get_api_instance)):
+    api.reset_circuits(provider)
+    return {"reset": provider or "all", "circuits": api.circuit_breakers.to_dict()}

@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 
 from .models import (
     ProviderMetadata,
+    ProviderCategory,
     ProviderStatus,
     LoadBalancingStrategy,
     RoutingStrategy as ModelsRoutingStrategy,
@@ -23,6 +24,8 @@ from .models import (
     HealthStatus,
 )
 from .provider_registry import ProviderRegistry, get_registry
+from .smart_router import SmartRouter, CATEGORY_METHODS
+from middleware.circuit_breaker import CircuitBreakerRegistry, is_retryable_error
 
 logger = logging.getLogger(__name__)
 
@@ -163,11 +166,13 @@ class LoadBalancer:
         if providers is None:
             providers = self.registry.list_providers()
         
-        # Filter by category
+        # Filter by category (accept enum or string)
         if category:
+            category_value = category.value if hasattr(category, "value") else category
             providers = [
-                p for p in providers 
-                if self.registry.get_metadata(p).category.value == category
+                p for p in providers
+                if (self.registry.get_metadata(p) is not None
+                    and self.registry.get_metadata(p).category.value == category_value)
             ]
         
         # Exclude specified providers
@@ -361,7 +366,7 @@ class FallbackManager:
                     continue
                 
                 # Get method
-                method_func = getattr(provider_instance, method)
+                method_func = getattr(provider_instance, method, None)
                 if not method_func:
                     logger.warning(f"Method {method} not found on provider {provider}")
                     continue
@@ -619,28 +624,175 @@ class RoutingStrategyManager:
 class ProviderOrchestrator:
     """
     Main orchestrator for managing provider interactions.
-    
-    Combines load balancing, fallback, and routing strategies.
+
+    Combines category-aware smart routing, circuit breakers, load balancing,
+    and real multi-provider fallback with accurate response attribution.
     """
-    
+
     def __init__(
         self,
         registry: Optional[ProviderRegistry] = None,
         load_balancer: Optional[LoadBalancer] = None,
         fallback_manager: Optional[FallbackManager] = None,
         routing_strategy: Optional[RoutingStrategyManager] = None,
+        circuit_breakers: Optional[CircuitBreakerRegistry] = None,
+        max_fallbacks: int = 3,
     ):
         self.registry = registry or get_registry()
-        self.load_balancer = load_balancer or LoadBalancer(registry)
-        self.fallback_manager = fallback_manager or FallbackManager(registry)
-        self.routing_strategy = routing_strategy or RoutingStrategyManager(registry)
+        self.load_balancer = load_balancer or LoadBalancer(registry=self.registry)
+        self.fallback_manager = fallback_manager or FallbackManager(registry=self.registry)
+        self.routing_strategy = routing_strategy or RoutingStrategyManager(registry=self.registry)
+        self.circuit_breakers = circuit_breakers or CircuitBreakerRegistry()
+        self.smart_router = SmartRouter(self.registry, self.circuit_breakers)
+        self.max_fallbacks = max_fallbacks
         self._request_history: List[RequestContext] = []
-    
+
     async def initialize(self):
         """Initialize the orchestrator."""
         await self.registry.initialize()
         logger.info("Orchestrator initialized")
-    
+
+    def _candidates(
+        self,
+        category: ProviderCategory,
+        model: Optional[str] = None,
+        provider: Optional[str] = None,
+        required_capability: Optional[str] = None,
+        exclude: Optional[List[str]] = None,
+    ) -> List[tuple]:
+        """Build an ordered list of (provider, model) candidates."""
+        if provider:
+            metadata = self.registry.get_metadata(provider)
+            resolved_model = model or (metadata.models[0].name if metadata and metadata.models else None)
+            return [(provider, resolved_model)]
+        ranked = self.smart_router.rank_providers(
+            category,
+            preferred_model=model,
+            required_capability=required_capability,
+            exclude=exclude,
+        )
+        return ranked[: max(1, self.max_fallbacks + 1)]
+
+    @staticmethod
+    async def _call_provider(
+        instance: Any,
+        method_name: str,
+        model: Optional[str],
+        args: tuple,
+        kwargs: Dict[str, Any],
+        use_streaming: bool = False,
+    ) -> Any:
+        """Invoke a provider method using its canonical argument order."""
+        if method_name == "chat" and use_streaming and hasattr(instance, "stream_chat"):
+            from .streaming import get_streaming_manager
+
+            response = await get_streaming_manager().collect_stream(
+                instance, model, args[0], **kwargs
+            )
+            if response.error:
+                raise RuntimeError(response.error)
+            return response.full_text
+
+        method = getattr(instance, method_name, None)
+        if method is None:
+            raise NotImplementedError(
+                f"{instance.__class__.__name__} does not implement {method_name}"
+            )
+
+        if method_name == "generate":
+            return await method(args[0], model=model, **kwargs) if model else await method(args[0], **kwargs)
+        return await method(model, args[0], **kwargs)
+
+    async def _execute(
+        self,
+        *,
+        operation: str,
+        category: ProviderCategory,
+        args: tuple,
+        kwargs: Dict[str, Any],
+        model: Optional[str] = None,
+        provider: Optional[str] = None,
+        context: Optional[RequestContext] = None,
+        required_capability: Optional[str] = None,
+        empty_content: Any = "",
+        use_streaming: bool = False,
+    ) -> ResponseResult:
+        """Execute an operation across ranked candidates until one succeeds."""
+        context = context or RequestContext(provider=provider or "", model=model or "")
+        start_time = datetime.now()
+        candidates = self._candidates(category, model, provider, required_capability)
+        method_name = CATEGORY_METHODS.get(category.value, "chat")
+        attempts: List[str] = []
+        errors: List[Dict[str, str]] = []
+        last_error: Optional[str] = None
+
+        if not candidates:
+            return ResponseResult(
+                request_context=context,
+                content=empty_content,
+                provider=provider or "",
+                model=model or "",
+                latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
+                success=False,
+                error=f"No {category.value} provider available",
+                attempts=attempts,
+                metadata={"errors": errors},
+            )
+
+        for name, candidate_model in candidates:
+            attempts.append(name)
+            call_start = datetime.now()
+            instance = self.registry.get_provider(name)
+            if instance is None:
+                last_error = f"Provider {name} could not be initialized"
+                errors.append({"provider": name, "error": last_error})
+                self.circuit_breakers.record_failure(name, last_error)
+                continue
+
+            try:
+                content = await self._call_provider(
+                    instance, method_name, candidate_model, args, kwargs, use_streaming
+                )
+                latency = (datetime.now() - start_time).total_seconds() * 1000
+                self.load_balancer.record_request(name, latency, True)
+                self.circuit_breakers.record_success(name)
+                self.fallback_manager.reset_error_count(name)
+                context.provider = name
+                context.model = candidate_model or ""
+                self._request_history.append(context)
+                return ResponseResult(
+                    request_context=context,
+                    content=content,
+                    provider=name,
+                    model=candidate_model or "",
+                    latency_ms=latency,
+                    success=True,
+                    cached=False,
+                    attempts=attempts,
+                    metadata={"operation": operation, "errors": errors},
+                )
+            except Exception as exc:
+                last_error = str(exc)
+                call_latency = (datetime.now() - call_start).total_seconds() * 1000
+                errors.append({"provider": name, "error": last_error})
+                self.load_balancer.record_request(name, call_latency, False)
+                self.circuit_breakers.record_failure(name, exc)
+                self.fallback_manager.record_error(name)
+                logger.warning("%s failed on %s: %s", operation, name, exc)
+
+        logger.error("%s failed across providers %s", operation, attempts)
+        return ResponseResult(
+            request_context=context,
+            content=empty_content,
+            provider=provider or "",
+            model=model or "",
+            latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
+            success=False,
+            error=last_error or f"All {category.value} providers failed",
+            attempts=attempts,
+            metadata={"operation": operation, "errors": errors},
+        )
+
     async def chat(
         self,
         messages: Union[str, List[Dict[str, Any]]],
@@ -651,159 +803,34 @@ class ProviderOrchestrator:
         use_streaming: bool = False,
         **kwargs
     ) -> ResponseResult:
-        """
-        Send a chat request through the orchestrator.
-        
-        Args:
-            messages: Chat messages
-            model: Optional model name
-            provider: Optional provider name
-            context: Optional request context
-            use_cache: Whether to use caching
-            use_streaming: Whether to use streaming
-            **kwargs: Additional arguments
-            
-        Returns:
-            ResponseResult: Response result
-        """
-        # Create request context
-        context = context or RequestContext(
-            provider=provider or "",
-            model=model or "",
+        """Send a chat request with category-aware fallback."""
+        return await self._execute(
+            operation="chat",
+            category=ProviderCategory.LLM,
+            args=(messages,),
+            kwargs=kwargs,
+            model=model,
+            provider=provider,
+            context=context,
+            use_streaming=use_streaming,
         )
-        
-        start_time = datetime.now()
-        
-        try:
-            # Select provider if not specified
-            if not provider:
-                provider = await self._select_provider(context, model)
-                if not provider:
-                    raise Exception("No available provider")
-                context.provider = provider
-            
-            # Get provider instance
-            provider_instance = self.registry.get_provider(provider)
-            if not provider_instance:
-                raise Exception(f"Provider {provider} not available")
-            
-            # Select model if not specified
-            if not model:
-                available_models = provider_instance.get_available_models()
-                if available_models:
-                    model = available_models[0]
-                    context.model = model
-            
-            # Execute request
-            if use_streaming and hasattr(provider_instance, "stream_chat"):
-                # For streaming, we'll collect all chunks
-                from .streaming import get_streaming_manager
-                streaming_manager = get_streaming_manager()
-                
-                response = await streaming_manager.collect_stream(
-                    provider_instance,
-                    model,
-                    messages,
-                    context,
-                    **kwargs
-                )
-                
-                result = ResponseResult(
-                    request_context=context,
-                    content=response.full_text,
-                    provider=provider,
-                    model=model,
-                    latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                    success=True,
-                    cached=False,
-                )
-            else:
-                # Non-streaming request
-                response = await provider_instance.chat(model, messages, **kwargs)
-                
-                result = ResponseResult(
-                    request_context=context,
-                    content=response,
-                    provider=provider,
-                    model=model,
-                    latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                    success=True,
-                    cached=False,
-                )
-            
-            # Record request in load balancer
-            self.load_balancer.record_request(
-                provider,
-                result.latency_ms,
-                result.success,
-            )
-            
-            # Record in request history
-            self._request_history.append(context)
-            
-            return result
-            
-        except Exception as e:
-            # Handle error with fallback
-            logger.error(f"Request failed: {e}")
-            
-            # Try fallback
-            if self.fallback_manager.max_retries > 0:
-                try:
-                    fallback_result = await self.fallback_manager.execute_with_fallback(
-                        provider or "",
-                        "chat",
-                        (model, messages),
-                        kwargs,
-                    )
-                    
-                    return ResponseResult(
-                        request_context=context,
-                        content=fallback_result,
-                        provider=provider or "fallback",
-                        model=model or "",
-                        latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                        success=True,
-                        cached=False,
-                        error=str(e),
-                    )
-                except Exception as fallback_error:
-                    logger.error(f"Fallback also failed: {fallback_error}")
-            
-            return ResponseResult(
-                request_context=context,
-                content="",
-                provider=provider or "",
-                model=model or "",
-                latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                success=False,
-                cached=False,
-                error=str(e),
-            )
-    
+
     async def _select_provider(
         self,
         context: RequestContext,
         model: Optional[str] = None,
+        category: ProviderCategory = ProviderCategory.LLM,
     ) -> Optional[str]:
-        """Select the best provider for a request."""
-        # First, try routing strategy
+        """Select the best available provider for a category."""
+        candidates = self._candidates(category, model=model)
+        if candidates:
+            return candidates[0][0]
         provider = await self.routing_strategy.route_request(context)
         if provider:
             return provider
-        
-        # Fall back to load balancer
-        provider = await self.load_balancer.select_provider()
-        if provider:
-            return provider
-        
-        # Fall back to registry's best provider
         best = self.registry.get_best_provider()
-        if best:
-            return best["name"]
-        
-        return None
-    
+        return best["name"] if best else None
+
     async def embed(
         self,
         text: str,
@@ -812,84 +839,18 @@ class ProviderOrchestrator:
         context: Optional[RequestContext] = None,
         **kwargs
     ) -> ResponseResult:
-        """
-        Generate embeddings through the orchestrator.
-        
-        Args:
-            text: Text to embed
-            model: Optional model name
-            provider: Optional provider name
-            context: Optional request context
-            **kwargs: Additional arguments
-            
-        Returns:
-            ResponseResult: Response result with embedding
-        """
-        context = context or RequestContext(
-            provider=provider or "",
-            model=model or "",
+        """Generate embeddings using a registered embedding provider."""
+        return await self._execute(
+            operation="embed",
+            category=ProviderCategory.EMBEDDINGS,
+            args=(text,),
+            kwargs=kwargs,
+            model=model,
+            provider=provider,
+            context=context,
+            empty_content=[],
         )
-        
-        start_time = datetime.now()
-        
-        try:
-            # Select provider if not specified
-            if not provider:
-                provider = await self._select_provider(context, model)
-                if not provider:
-                    raise Exception("No available provider")
-                context.provider = provider
-            
-            # Get provider instance
-            provider_instance = self.registry.get_provider(provider)
-            if not provider_instance:
-                raise Exception(f"Provider {provider} not available")
-            
-            # Select model if not specified
-            if not model:
-                available_models = provider_instance.get_available_models()
-                if available_models:
-                    model = available_models[0]
-                    context.model = model
-            
-            # Execute request
-            if hasattr(provider_instance, "embed"):
-                embedding = await provider_instance.embed(model, text, **kwargs)
-                
-                result = ResponseResult(
-                    request_context=context,
-                    content=embedding,
-                    provider=provider,
-                    model=model,
-                    latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                    success=True,
-                    cached=False,
-                )
-            else:
-                raise Exception(f"Provider {provider} does not support embeddings")
-            
-            # Record request
-            self.load_balancer.record_request(
-                provider,
-                result.latency_ms,
-                result.success,
-            )
-            
-            return result
-            
-        except Exception as e:
-            logger.error(f"Embedding request failed: {e}")
-            return ResponseResult(
-                request_context=context,
-                content=[],
-                provider=provider or "",
-                model=model or "",
-                latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                success=False,
-                cached=False,
-                error=str(e),
-            )
-    
+
     async def generate_image(
         self,
         prompt: str,
@@ -898,59 +859,18 @@ class ProviderOrchestrator:
         context: Optional[RequestContext] = None,
         **kwargs
     ) -> ResponseResult:
-        """
-        Generate an image through the orchestrator.
-        
-        Args:
-            prompt: Image generation prompt
-            model: Optional model name
-            provider: Optional provider name
-            context: Optional request context
-            **kwargs: Additional arguments
-            
-        Returns:
-            ResponseResult: Response result with image data
-        """
-        context = context or RequestContext(
-            provider=provider or "",
-            model=model or "",
+        """Generate an image using a registered image provider."""
+        return await self._execute(
+            operation="generate_image",
+            category=ProviderCategory.IMAGE,
+            args=(prompt,),
+            kwargs=kwargs,
+            model=model,
+            provider=provider,
+            context=context,
+            empty_content=b"",
         )
-        
-        start_time = datetime.now()
-        
-        try:
-            # For now, just use the first available image provider
-            # In a real implementation, this would use the full orchestration
-            from providers.image.stable_diffusion import StableDiffusionProvider
-            
-            sd_provider = StableDiffusionProvider()
-            image_data = await sd_provider.generate(prompt, model, **kwargs)
-            
-            result = ResponseResult(
-                request_context=context,
-                content=image_data,
-                provider="stable_diffusion",
-                model=model or "stable_diffusion_3.5",
-                latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                success=True,
-                cached=False,
-            )
-            
-            return result
-            
-        except Exception as e:
-            logger.error(f"Image generation failed: {e}")
-            return ResponseResult(
-                request_context=context,
-                content=b"",
-                provider=provider or "",
-                model=model or "",
-                latency_ms=(datetime.now() - start_time).total_seconds() * 1000,
-                success=False,
-                cached=False,
-                error=str(e),
-            )
-    
+
     def get_stats(self) -> Dict[str, Any]:
         """Get orchestrator statistics."""
         return {
@@ -958,9 +878,10 @@ class ProviderOrchestrator:
             "fallback_manager": {
                 "error_counts": self.fallback_manager._error_counts,
             },
+            "circuit_breakers": self.circuit_breakers.to_dict(),
             "request_history_count": len(self._request_history),
         }
-    
+
     def clear_history(self):
         """Clear request history."""
         self._request_history.clear()

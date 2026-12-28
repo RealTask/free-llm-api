@@ -13,6 +13,14 @@ from .commands import (
     HealthCommand,
     ConfigCommand,
 )
+from .advanced import (
+    JsonCommand,
+    BatchCommand,
+    ConversationCommand,
+    MetricsCommand,
+    KeysCommand,
+    CircuitsCommand,
+)
 
 __all__ = [
     "main",
@@ -23,4 +31,10 @@ __all__ = [
     "BenchmarkCommand",
     "HealthCommand",
     "ConfigCommand",
+    "JsonCommand",
+    "BatchCommand",
+    "ConversationCommand",
+    "MetricsCommand",
+    "KeysCommand",
+    "CircuitsCommand",
 ]

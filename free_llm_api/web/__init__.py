@@ -12,6 +12,9 @@ from .routes import (
     health_router,
     benchmark_router,
     stats_router,
+    embed_router,
+    image_router,
+    advanced_router,
 )
 
 __all__ = [
@@ -22,4 +25,7 @@ __all__ = [
     "health_router",
     "benchmark_router",
     "stats_router",
+    "embed_router",
+    "image_router",
+    "advanced_router",
 ]

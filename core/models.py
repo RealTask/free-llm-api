@@ -79,7 +79,8 @@ class RateLimit:
     tokens_per_day: Optional[int] = None
     concurrent_requests: Optional[int] = None
     burst_limit: Optional[int] = None
-    
+    neurons_per_day: Optional[int] = None
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "requests_per_second": self.requests_per_second,
@@ -92,6 +93,7 @@ class RateLimit:
             "tokens_per_day": self.tokens_per_day,
             "concurrent_requests": self.concurrent_requests,
             "burst_limit": self.burst_limit,
+            "neurons_per_day": self.neurons_per_day,
         }
     
     @classmethod
@@ -209,6 +211,7 @@ class ProviderMetadata:
     response_time_avg: Optional[float] = None
     success_rate: Optional[float] = None
     error_rate: Optional[float] = None
+    error_message: Optional[str] = None
     tags: List[str] = field(default_factory=list)
     documentation_url: Optional[str] = None
     support_url: Optional[str] = None
@@ -232,6 +235,7 @@ class ProviderMetadata:
             "response_time_avg": self.response_time_avg,
             "success_rate": self.success_rate,
             "error_rate": self.error_rate,
+            "error_message": self.error_message,
             "tags": self.tags,
             "documentation_url": self.documentation_url,
             "support_url": self.support_url,
@@ -259,6 +263,7 @@ class ProviderMetadata:
             response_time_avg=data.get("response_time_avg"),
             success_rate=data.get("success_rate"),
             error_rate=data.get("error_rate"),
+            error_message=data.get("error_message"),
             tags=data.get("tags", []),
             documentation_url=data.get("documentation_url"),
             support_url=data.get("support_url"),
@@ -454,7 +459,9 @@ class ResponseResult:
     error: Optional[str] = None
     cached: bool = False
     finish_time: datetime = field(default_factory=datetime.now)
-    
+    attempts: List[str] = field(default_factory=list)
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "request_id": self.request_context.request_id,
@@ -466,5 +473,6 @@ class ResponseResult:
             "success": self.success,
             "error": self.error,
             "cached": self.cached,
+            "attempts": list(self.attempts),
             "finish_time": self.finish_time.isoformat(),
         }

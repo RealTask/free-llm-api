@@ -21,7 +21,13 @@ from core.streaming import AsyncStreamingManager, StreamChunk, StreamingResponse
 from core.caching import CacheManager, CacheConfig
 from services.health_monitor import HealthMonitor, get_health_monitor
 from services.benchmarking import BenchmarkRunner, get_benchmark_runner
+from services.telemetry import Telemetry
 from middleware.rate_limiting import AdvancedRateLimiter, RateLimitConfig
+from middleware.circuit_breaker import CircuitBreakerConfig, CircuitBreakerRegistry
+from core.smart_router import SmartRouter, has_credentials
+from core.conversation import ConversationManager
+from core.batch import batch_chat, batch_embed, BatchResult
+from core.structured import chat_json, JsonResult
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +58,18 @@ class FreeLLMAPIConfig:
     # Streaming
     default_streaming: bool = False
     
-    # Retry
+    # Retry and resilience
     max_retries: int = 3
     retry_delay: float = 1.0
-    
+    max_fallbacks: int = 3
+    circuit_breaker_config: Optional[CircuitBreakerConfig] = None
+
+    # Advanced capabilities
+    telemetry_window: int = 2000
+    max_concurrency: int = 5
+    max_conversation_messages: int = 20
+    persist_dir: Optional[str] = None
+
     # Logging
     log_level: str = "INFO"
     log_requests: bool = True
@@ -104,23 +118,54 @@ class FreeLLMAPI:
         
         # Initialize components
         self.registry = get_registry()
-        self.orchestrator = ProviderOrchestrator(registry=self.registry)
+        self.circuit_breakers = CircuitBreakerRegistry(self.config.circuit_breaker_config)
+        self.orchestrator = ProviderOrchestrator(
+            registry=self.registry,
+            circuit_breakers=self.circuit_breakers,
+            max_fallbacks=self.config.max_fallbacks,
+        )
+        self.smart_router = SmartRouter(self.registry, self.circuit_breakers)
         self.streaming_manager = AsyncStreamingManager()
         self.cache_manager = CacheManager(
             self.config.cache_config or CacheConfig(enabled=self.config.enable_caching)
         )
         self.health_monitor = get_health_monitor()
         self.benchmark_runner = get_benchmark_runner()
-        
+        self.telemetry = Telemetry(window_size=self.config.telemetry_window)
+        self.conversations = ConversationManager(
+            self,
+            persist_dir=self.config.persist_dir,
+            max_messages=self.config.max_conversation_messages,
+        )
+
         # Rate limiter
         self.rate_limiter = AdvancedRateLimiter(
             self.config.rate_limit_config or RateLimitConfig(),
             "global"
         )
-        
+
         # State
         self._initialized = False
         self._lock = asyncio.Lock()
+
+    def _record_telemetry(
+        self,
+        result: ResponseResult,
+        operation: str,
+        error: Optional[Any] = None,
+    ):
+        """Record a completed request in telemetry."""
+        self.telemetry.record(
+            provider=result.provider,
+            model=result.model,
+            latency_ms=result.latency_ms,
+            success=result.success,
+            operation=operation,
+            cached=result.cached,
+            tokens_input=result.tokens_input,
+            tokens_output=result.tokens_output,
+            error=error,
+        )
     
     async def initialize(self):
         """Initialize the API and all components."""
@@ -197,7 +242,7 @@ class FreeLLMAPI:
             )
             if cached:
                 logger.info(f"Cache hit for {provider}/{model}")
-                return ResponseResult(
+                cached_result = ResponseResult(
                     request_context=context or RequestContext(
                         provider=provider or "",
                         model=model or "",
@@ -209,7 +254,9 @@ class FreeLLMAPI:
                     success=True,
                     cached=True,
                 )
-        
+                self._record_telemetry(cached_result, "chat")
+                return cached_result
+
         # Use orchestrator for the request
         result = await self.orchestrator.chat(
             messages=messages,
@@ -222,7 +269,7 @@ class FreeLLMAPI:
             max_tokens=max_tokens,
             **kwargs
         )
-        
+
         # Cache the response if successful
         if use_cache and self.config.enable_caching and result.success:
             await self.cache_manager.set_response(
@@ -232,7 +279,8 @@ class FreeLLMAPI:
                 result.content,
                 {"temperature": temperature, "max_tokens": max_tokens, **kwargs},
             )
-        
+
+        self._record_telemetry(result, "chat", error=result.error)
         return result
     
     async def stream(
@@ -263,33 +311,71 @@ class FreeLLMAPI:
         # Ensure initialized
         if not self._initialized:
             await self.initialize()
-        
-        # Select provider if not specified
-        if not provider:
-            provider = provider or self.config.default_provider
-        
-        # Get provider instance
-        provider_instance = self.registry.get_provider(provider)
-        if not provider_instance:
-            raise Exception(f"Provider {provider} not available")
-        
-        # Select model if not specified
-        if not model:
-            available_models = provider_instance.get_available_models()
-            if available_models:
-                model = model or available_models[0] or self.config.default_model
-        
-        # Use streaming manager
-        async for chunk in self.streaming_manager.stream(
-            provider_instance,
-            model,
-            messages,
-            context,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            **kwargs
-        ):
-            yield chunk
+
+        import time
+
+        candidates = self.orchestrator._candidates(
+            ProviderCategory.LLM,
+            model or self.config.default_model,
+            provider or self.config.default_provider,
+        )
+        if not candidates:
+            raise RuntimeError("No LLM provider available")
+
+        start = time.perf_counter()
+        errors: List[Dict[str, str]] = []
+        tried: List[str] = []
+
+        for name, candidate_model in candidates:
+            tried.append(name)
+            instance = self.registry.get_provider(name)
+            if instance is None:
+                message = f"Provider {name} could not be initialized"
+                errors.append({"provider": name, "error": message})
+                self.circuit_breakers.record_failure(name, message)
+                continue
+
+            produced = False
+            try:
+                async for chunk in self.streaming_manager.stream(
+                    instance,
+                    candidate_model,
+                    messages,
+                    context,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs
+                ):
+                    if chunk.finish_reason == "error":
+                        raise RuntimeError(chunk.metadata.get("error", "Streaming failed"))
+                    produced = True
+                    yield chunk
+
+                latency = (time.perf_counter() - start) * 1000
+                self.circuit_breakers.record_success(name)
+                self.orchestrator.load_balancer.record_request(name, latency, True)
+                self.telemetry.record(
+                    name, candidate_model or "", latency, True, operation="stream"
+                )
+                return
+            except Exception as exc:
+                latency = (time.perf_counter() - start) * 1000
+                errors.append({"provider": name, "error": str(exc)})
+                self.circuit_breakers.record_failure(name, exc)
+                self.orchestrator.load_balancer.record_request(name, latency, False)
+                if produced:
+                    self.telemetry.record(
+                        name, candidate_model or "", latency, False, operation="stream", error=exc
+                    )
+                    raise
+                logger.warning("Stream failed on %s: %s", name, exc)
+
+        last_error = errors[-1]["error"] if errors else "unknown error"
+        self.telemetry.record(
+            tried[-1] if tried else "", "", (time.perf_counter() - start) * 1000,
+            False, operation="stream", error=RuntimeError(last_error),
+        )
+        raise RuntimeError(f"Streaming failed on {tried}: {last_error}")
     
     async def embed(
         self,
@@ -346,7 +432,8 @@ class FreeLLMAPI:
             provider=provider,
             **kwargs
         )
-        
+        self._record_telemetry(result, "embed", error=result.error)
+
         # Cache the embedding if successful
         if use_cache and self.config.enable_caching and result.success:
             await self.cache_manager.set_embedding(
@@ -414,7 +501,8 @@ class FreeLLMAPI:
             provider=provider,
             **kwargs
         )
-        
+        self._record_telemetry(result, "generate_image", error=result.error)
+
         # Cache the image if successful
         if use_cache and self.config.enable_caching and result.success:
             await self.cache_manager.set_image(
@@ -568,18 +656,116 @@ class FreeLLMAPI:
     def get_stats(self) -> Dict[str, Any]:
         """
         Get API statistics.
-        
+
         Returns:
-            Dict[str, Any]: Statistics including cache, rate limiting, etc.
+            Dict[str, Any]: Statistics including cache, rate limiting, circuits, telemetry.
         """
         return {
             "cache": self.cache_manager.stats,
             "rate_limiter": self.rate_limiter.stats,
             "orchestrator": self.orchestrator.get_stats(),
+            "circuit_breakers": self.circuit_breakers.to_dict(),
+            "telemetry": self.telemetry.summary(),
             "providers": {
                 "total": len(self.registry.list_providers()),
                 "available": len(self.registry.list_providers(status=ProviderStatus.AVAILABLE)),
             },
+        }
+
+    async def chat_json(
+        self,
+        messages: Union[str, List[Dict[str, Any]]],
+        *,
+        schema: Optional[Dict[str, Any]] = None,
+        max_attempts: int = 3,
+        **kwargs: Any,
+    ) -> JsonResult:
+        """Get a validated JSON response with automatic self-correction."""
+        if not self._initialized:
+            await self.initialize()
+        result = await chat_json(
+            self, messages, schema=schema, max_attempts=max_attempts, **kwargs
+        )
+        self.telemetry.record(
+            result.provider,
+            result.model,
+            result.response.latency_ms * result.attempts if result.response else 0.0,
+            result.valid,
+            operation="chat_json",
+            error=ValueError(result.error) if result.error else None,
+        )
+        return result
+
+    async def batch_chat(
+        self,
+        prompts: List[Union[str, List[Dict[str, Any]], Dict[str, Any]]],
+        *,
+        max_concurrency: Optional[int] = None,
+        progress_callback: Optional[Any] = None,
+        **kwargs: Any,
+    ) -> List[BatchResult]:
+        """Run multiple chat requests with bounded concurrency."""
+        if not self._initialized:
+            await self.initialize()
+        return await batch_chat(
+            self,
+            prompts,
+            max_concurrency=max_concurrency or self.config.max_concurrency,
+            progress_callback=progress_callback,
+            **kwargs,
+        )
+
+    async def batch_embed(
+        self,
+        texts: List[str],
+        *,
+        max_concurrency: Optional[int] = None,
+        progress_callback: Optional[Any] = None,
+        **kwargs: Any,
+    ) -> List[BatchResult]:
+        """Run multiple embedding requests with bounded concurrency."""
+        if not self._initialized:
+            await self.initialize()
+        return await batch_embed(
+            self,
+            texts,
+            max_concurrency=max_concurrency or self.config.max_concurrency,
+            progress_callback=progress_callback,
+            **kwargs,
+        )
+
+    def conversation(
+        self,
+        session_id: Optional[str] = None,
+        *,
+        system_prompt: Optional[str] = None,
+    ) -> Any:
+        """Get or create a stateful conversation."""
+        return self.conversations.get(session_id, system_prompt=system_prompt)
+
+    def get_metrics(self) -> Dict[str, Any]:
+        """Return rolling-window telemetry metrics."""
+        return self.telemetry.summary()
+
+    def export_metrics(self, format: str = "prometheus") -> str:
+        """Export metrics as Prometheus text or JSON."""
+        import json
+
+        if format == "json":
+            return json.dumps(self.telemetry.summary(), indent=2, ensure_ascii=False)
+        return self.telemetry.prometheus()
+
+    def reset_circuits(self, provider: Optional[str] = None):
+        """Reset circuit breaker state for one or all providers."""
+        self.circuit_breakers.reset(provider)
+
+    def get_key_status(self) -> Dict[str, bool]:
+        """Report which providers have credentials configured in the environment."""
+        if not self.registry._initialized:
+            return {}
+        return {
+            name: has_credentials(metadata)
+            for name, metadata in sorted(self.registry._metadata.items())
         }
     
     def search_providers(

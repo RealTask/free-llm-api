@@ -14,6 +14,8 @@ htmlcov/
 build/
 dist/
 *.egg-info/
+.cache/
+.cache*/*.cache
 
 # Environments and secrets
 venv/

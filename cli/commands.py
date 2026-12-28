@@ -1489,4 +1489,23 @@ COMMANDS = {
     "bump-major": BumpMajorCommand,
 }
 
+# Register advanced v2.1 commands
+from .advanced import (
+    JsonCommand,
+    BatchCommand,
+    ConversationCommand,
+    MetricsCommand,
+    KeysCommand,
+    CircuitsCommand,
+)
+
+COMMANDS.update({
+    "json": JsonCommand,
+    "batch": BatchCommand,
+    "conversation": ConversationCommand,
+    "metrics": MetricsCommand,
+    "keys": KeysCommand,
+    "circuits": CircuitsCommand,
+})
+
 __all__ = ["COMMANDS", "CommandResult", "BaseCommand"]

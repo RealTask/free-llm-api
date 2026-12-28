@@ -59,7 +59,7 @@ def create_app(
     app = FastAPI(
         title="Free LLM API",
         description="A comprehensive API for accessing free LLM providers",
-        version="2.0.1",
+        version="2.1.0",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
@@ -90,6 +90,7 @@ def create_app(
         stats_router,
         embed_router,
         image_router,
+        advanced_router,
         web_router,
     )
 
@@ -105,6 +106,7 @@ def create_app(
     app.include_router(stats_router, prefix="/api/v1/stats", tags=["stats"])
     app.include_router(embed_router, prefix="/api/v1/embed", tags=["embeddings"])
     app.include_router(image_router, prefix="/api/v1/image", tags=["image"])
+    app.include_router(advanced_router, prefix="/api/v1", tags=["advanced"])
 
     static_path = os.path.join(os.path.dirname(__file__), "static")
     app.mount("/static", StaticFiles(directory=static_path), name="static")
@@ -113,7 +115,7 @@ def create_app(
     async def root():
         return {
             "name": "Free LLM API",
-            "version": "2.0.1",
+            "version": "2.1.0",
             "description": "A comprehensive API for accessing free LLM providers",
             "docs": "/docs",
         }

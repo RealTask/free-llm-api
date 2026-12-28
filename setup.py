@@ -10,7 +10,7 @@ with open(os.path.join(this_directory, "README.md"), encoding="utf-8") as f:
 
 setup(
     name="free-llm-api",
-    version="2.0.1",
+    version="2.1.0",
     description="Unified async Python interface to free LLM, image, speech, and embedding providers",
     long_description=long_description,
     long_description_content_type="text/markdown",

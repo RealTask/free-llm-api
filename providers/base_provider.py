@@ -7,54 +7,14 @@ Abstract base class for all API providers with common functionality.
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional, List, Union
 from dataclasses import dataclass, field
-from enum import Enum
 import asyncio
 import time
 import logging
 from datetime import datetime, timedelta
 
+from core.models import ProviderCategory, ProviderType, RateLimit
+
 logger = logging.getLogger(__name__)
-
-
-class ProviderCategory(Enum):
-    """Categories of AI providers."""
-    LLM = "llm"
-    IMAGE = "image"
-    SPEECH = "speech"
-    EMBEDDINGS = "embeddings"
-    MULTIMODAL = "multimodal"
-
-
-class ProviderType(Enum):
-    """Types of providers."""
-    CLOUD = "cloud"
-    LOCAL = "local"
-    HYBRID = "hybrid"
-
-
-@dataclass
-class RateLimit:
-    """Rate limit configuration for a provider."""
-    requests_per_minute: Optional[int] = None
-    requests_per_hour: Optional[int] = None
-    requests_per_day: Optional[int] = None
-    tokens_per_minute: Optional[int] = None
-    tokens_per_hour: Optional[int] = None
-    tokens_per_day: Optional[int] = None
-    neurons_per_day: Optional[int] = None  # For Cloudflare
-    burst_limit: Optional[int] = None
-    
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "requests_per_minute": self.requests_per_minute,
-            "requests_per_hour": self.requests_per_hour,
-            "requests_per_day": self.requests_per_day,
-            "tokens_per_minute": self.tokens_per_minute,
-            "tokens_per_hour": self.tokens_per_hour,
-            "tokens_per_day": self.tokens_per_day,
-            "neurons_per_day": self.neurons_per_day,
-            "burst_limit": self.burst_limit,
-        }
 
 
 @dataclass

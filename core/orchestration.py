@@ -81,6 +81,15 @@ class LoadBalancer:
         self._lock = asyncio.Lock()
         self._weights: Dict[str, ProviderWeight] = {}
     
+    @property
+    def stats(self) -> Dict[str, Any]:
+        """Return load balancer statistics."""
+        return {
+            "strategy": self.strategy.value,
+            "provider_stats": dict(self._provider_stats),
+            "request_counts": dict(self._request_counts),
+        }
+
     def set_strategy(self, strategy: LoadBalancingStrategy):
         """Set the load balancing strategy."""
         self.strategy = strategy

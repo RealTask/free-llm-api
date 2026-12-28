@@ -1,4 +1,3 @@
-```
 # Python cache
 __pycache__/
 *.pyc
@@ -11,18 +10,17 @@ __pycache__/
 coverage/
 htmlcov/
 
-# Dependencies
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Environments and secrets
 venv/
 .venv/
 .env
 .env.local
 *.env.*
-
-# Build artifacts
-dist/
-build/
-target/
-*.egg-info/
 
 # Logs
 *.log
@@ -37,4 +35,3 @@ Thumbs.db
 *.swp
 *.swo
 *.tmp
-```

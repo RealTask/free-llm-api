@@ -7,12 +7,12 @@ Route definitions for the FastAPI web server.
 import asyncio
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 import os
 
 from free_llm_api import FreeLLMAPI, get_api
@@ -35,8 +35,8 @@ class ChatRequest(BaseModel):
     use_cache: bool = True
     stream: bool = False
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "messages": "What is AI?",
                 "model": "llama-3.1-8b-instant",
@@ -46,7 +46,8 @@ class ChatRequest(BaseModel):
                 "use_cache": True,
                 "stream": False,
             }
-        }
+        },
+    )
 
 
 class ChatResponse(BaseModel):
@@ -60,8 +61,8 @@ class ChatResponse(BaseModel):
     cached: bool = False
     error: Optional[str] = None
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "request_id": "req_12345",
                 "provider": "groq",
@@ -72,7 +73,8 @@ class ChatResponse(BaseModel):
                 "cached": False,
                 "error": None,
             }
-        }
+        },
+    )
 
 
 class EmbedRequest(BaseModel):
@@ -82,15 +84,16 @@ class EmbedRequest(BaseModel):
     provider: Optional[str] = None
     use_cache: bool = True
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "text": "Hello world",
                 "model": "text-embedding-ada-002",
                 "provider": "openrouter",
                 "use_cache": True,
             }
-        }
+        },
+    )
 
 
 class ImageRequest(BaseModel):
@@ -100,15 +103,16 @@ class ImageRequest(BaseModel):
     provider: Optional[str] = None
     use_cache: bool = True
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "prompt": "A beautiful sunset over mountains",
                 "model": "stable-diffusion-3.5",
                 "provider": "stable_diffusion",
                 "use_cache": True,
             }
-        }
+        },
+    )
 
 
 # Get API instance
@@ -127,7 +131,7 @@ web_router = APIRouter()
 @web_router.get("/", response_class=HTMLResponse)
 async def home_page(request: Request):
     """Home page."""
-    return templates.TemplateResponse("home.html", {
+    return templates.TemplateResponse(request, "home.html", {
         "request": request,
         "active_page": "home"
     })
@@ -136,7 +140,7 @@ async def home_page(request: Request):
 @web_router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard_page(request: Request):
     """Dashboard page."""
-    return templates.TemplateResponse("dashboard.html", {
+    return templates.TemplateResponse(request, "dashboard.html", {
         "request": request,
         "active_page": "dashboard"
     })
@@ -145,7 +149,7 @@ async def dashboard_page(request: Request):
 @web_router.get("/chat", response_class=HTMLResponse)
 async def chat_page(request: Request):
     """Chat page."""
-    return templates.TemplateResponse("chat.html", {
+    return templates.TemplateResponse(request, "chat.html", {
         "request": request,
         "active_page": "chat"
     })
@@ -154,7 +158,7 @@ async def chat_page(request: Request):
 @web_router.get("/providers", response_class=HTMLResponse)
 async def providers_page(request: Request):
     """Providers page."""
-    return templates.TemplateResponse("providers.html", {
+    return templates.TemplateResponse(request, "providers.html", {
         "request": request,
         "active_page": "providers"
     })
@@ -163,7 +167,7 @@ async def providers_page(request: Request):
 @web_router.get("/models", response_class=HTMLResponse)
 async def models_page(request: Request):
     """Models page."""
-    return templates.TemplateResponse("models.html", {
+    return templates.TemplateResponse(request, "models.html", {
         "request": request,
         "active_page": "models"
     })
@@ -172,7 +176,7 @@ async def models_page(request: Request):
 @web_router.get("/health", response_class=HTMLResponse)
 async def health_page(request: Request):
     """Health status page."""
-    return templates.TemplateResponse("health.html", {
+    return templates.TemplateResponse(request, "health.html", {
         "request": request,
         "active_page": "health"
     })
@@ -181,7 +185,7 @@ async def health_page(request: Request):
 @web_router.get("/benchmarks", response_class=HTMLResponse)
 async def benchmarks_page(request: Request):
     """Benchmarks page."""
-    return templates.TemplateResponse("benchmarks.html", {
+    return templates.TemplateResponse(request, "benchmarks.html", {
         "request": request,
         "active_page": "benchmarks"
     })
@@ -190,7 +194,7 @@ async def benchmarks_page(request: Request):
 @web_router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
     """Settings page."""
-    return templates.TemplateResponse("settings.html", {
+    return templates.TemplateResponse(request, "settings.html", {
         "request": request,
         "active_page": "settings"
     })
@@ -237,7 +241,9 @@ async def chat(
             cached=result.cached,
             error=result.error,
         )
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Chat error: {e}")
         raise HTTPException(
@@ -299,7 +305,9 @@ async def chat_stream(
             generate(),
             media_type="text/event-stream",
         )
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Stream error: {e}")
         raise HTTPException(
@@ -576,7 +584,9 @@ async def embed(
             "success": result.success,
             "cached": result.cached,
         }
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Embedding error: {e}")
         raise HTTPException(
@@ -620,7 +630,9 @@ async def generate_image(
             "success": result.success,
             "cached": result.cached,
         })
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Image generation error: {e}")
         raise HTTPException(

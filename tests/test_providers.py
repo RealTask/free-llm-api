@@ -123,12 +123,10 @@ class TestGoogleAIStudioProvider:
         assert provider.api_key == "test-key"
         assert provider.config.name == "Google AI Studio"
     
-    @pytest.mark.asyncio
-    async def test_chat_method_structure(self):
-        """Test the structure of the chat method."""
+    def test_chat_method_structure(self):
+        """Test the chat method with a mocked HTTP response (no pytest-asyncio needed)."""
         provider = GoogleAIStudioProvider(api_key="test-key")
-        
-        # Mock the HTTP client
+
         with patch('httpx.AsyncClient') as mock_client:
             mock_response = MagicMock()
             mock_response.status_code = 200
@@ -139,17 +137,10 @@ class TestGoogleAIStudioProvider:
                     }
                 }]
             }
-            
+
             mock_client.return_value.__aenter__.return_value.post.return_value = mock_response
-            
-            # This should not raise an exception
-            try:
-                result = await provider.chat("gemma-3-27b-instruct", "Hello")
-                # We expect it to work with the mock
-                assert isinstance(result, str)
-            except Exception as e:
-                # It's okay if it fails due to mock setup, we're just testing structure
-                pass
+            result = asyncio.run(provider.chat("gemma-3-27b-instruct", "Hello"))
+            assert result == "Hello!"
 
 
 class TestGroqProvider:

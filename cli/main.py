@@ -198,18 +198,20 @@ class CLIApp:
         print("=" * 60)
 
 
-async def main():
-    """Main entry point."""
-    # Set up logging
+async def async_main():
+    """Async entry point for the CLI."""
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
     )
-    
-    # Create and run CLI
     cli = CLIApp()
     await cli.run()
 
 
+def main():
+    """Console-script entry point for `llmapi`."""
+    asyncio.run(async_main())
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

@@ -6,6 +6,9 @@ Information about providers that offer trial credits (not completely free).
 
 from typing import Dict, List, Any, Optional
 from dataclasses import dataclass
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass

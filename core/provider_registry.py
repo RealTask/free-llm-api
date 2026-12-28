@@ -12,6 +12,7 @@ import pkgutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Type, Union
 from dataclasses import dataclass, field
+from datetime import datetime
 import asyncio
 
 from .models import (
@@ -517,18 +518,19 @@ class ProviderRegistry:
             "rate_limits": metadata.rate_limits.to_dict(),
         }
     
-    def cleanup(self):
+    async def cleanup(self):
         """Clean up provider instances."""
-        for name, provider in self._providers.items():
-            if hasattr(provider, "close"):
-                try:
-                    if asyncio.iscoroutinefunction(provider.close):
-                        asyncio.run(provider.close())
-                    else:
-                        provider.close()
-                except Exception as e:
-                    logger.error(f"Error closing provider {name}: {e}")
-        
+        for name, provider in list(self._providers.items()):
+            close = getattr(provider, "close", None)
+            if close is None:
+                continue
+            try:
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as e:
+                logger.error(f"Error closing provider {name}: {e}")
+
         self._providers.clear()
         logger.info("Cleaned up provider instances")
 

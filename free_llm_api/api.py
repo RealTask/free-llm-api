@@ -625,7 +625,7 @@ class FreeLLMAPI:
             await self.health_monitor.stop()
         
         # Cleanup registry
-        self.registry.cleanup()
+        await self.registry.cleanup()
         
         self._initialized = False
         logger.info("FreeLLMAPI closed")

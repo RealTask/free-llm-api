@@ -4,36 +4,34 @@
 {% block content %}
 <section class="hero">
   <div class="hero-inner">
-    <span class="hero-eyebrow">{{ icon('sparkles') }} Unified gateway for free-tier AI providers</span>
-    <h1>One API for <em>every</em> free AI model.</h1>
-    <p>Connect to 24 providers through a single async Python client, CLI, or FastAPI server. Smart routing, automatic fallback, circuit breakers, caching, and observability come built in.</p>
+    <h1>24 free-tier providers, one async Python client.</h1>
+    <p>Set a provider key and call <code>chat()</code>, or leave routing on Auto to fail over between providers. Streaming, embeddings, caching, and telemetry are part of the same client.</p>
     <div class="hero-actions">
-      <a href="/chat" class="btn btn-primary btn-lg">{{ icon('chat') }} Open Chat Playground</a>
-      <a href="/docs" class="btn btn-secondary btn-lg">{{ icon('code') }} API Reference</a>
+      <a href="/chat" class="btn btn-primary btn-lg">Open chat playground</a>
+      <a href="/docs" class="btn btn-secondary btn-lg">Read API reference</a>
+    </div>
+    <div class="hero-metrics">
+      <div><div class="hero-metric-label">Providers</div><div class="hero-metric-value tabular" id="hm-providers">–</div></div>
+      <div><div class="hero-metric-label">Models</div><div class="hero-metric-value tabular" id="hm-models">–</div></div>
+      <div><div class="hero-metric-label">Keys configured</div><div class="hero-metric-value tabular" id="hm-keys">–</div></div>
+      <div><div class="hero-metric-label">Success rate</div><div class="hero-metric-value tabular" id="hm-success">–</div></div>
     </div>
   </div>
-  <div class="hero-metrics">
-    <div><div class="hero-metric-label">Providers</div><div class="hero-metric-value tabular" id="hm-providers">—</div></div>
-    <div><div class="hero-metric-label">Models</div><div class="hero-metric-value tabular" id="hm-models">—</div></div>
-    <div><div class="hero-metric-label">Keys configured</div><div class="hero-metric-value tabular" id="hm-keys">—</div></div>
-    <div><div class="hero-metric-label">Success rate</div><div class="hero-metric-value tabular" id="hm-success">—</div></div>
-  </div>
-</section>
 
-<section class="section">
-  <div class="section-head">
-    <div><h2 class="section-title">Get started in seconds</h2><p class="section-note">Install, set a provider key, and send your first request.</p></div>
-  </div>
-  <div class="card">
-    <div class="card-body">
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="py" role="tab">Python</button>
-        <button class="tab" data-tab="cli" role="tab">CLI</button>
-        <button class="tab" data-tab="curl" role="tab">cURL</button>
+  <div class="hero-code">
+    <div class="card">
+      <div class="card-header">
+        <div><div class="card-title">Quick start</div><div class="card-subtitle">Three ways to send your first request</div></div>
       </div>
-      <div data-tab-panel="py">
-        <div class="code-block">
-          <div class="code-head"><span>async_client.py</span><button class="code-copy" data-copy="import asyncio
+      <div class="card-body">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="py" role="tab">Python</button>
+          <button class="tab" data-tab="cli" role="tab">CLI</button>
+          <button class="tab" data-tab="curl" role="tab">cURL</button>
+        </div>
+        <div data-tab-panel="py">
+          <div class="code-block">
+            <div class="code-head"><span>async_client.py</span><button class="code-copy" data-copy="import asyncio
 from free_llm_api import FreeLLMAPI
 
 async def main():
@@ -42,7 +40,7 @@ async def main():
         print(result.content, result.provider, result.model)
 
 asyncio.run(main())"><span>Copy</span></button></div>
-          <pre><code>import asyncio
+            <pre><code>import asyncio
 from free_llm_api import FreeLLMAPI
 
 async def main():
@@ -51,72 +49,51 @@ async def main():
         print(result.content, result.provider, result.model)
 
 asyncio.run(main())</code></pre>
+          </div>
         </div>
-      </div>
-      <div data-tab-panel="cli" class="hidden">
-        <div class="code-block">
-          <div class="code-head"><span>terminal</span><button class="code-copy" data-copy="pip install -e .
+        <div data-tab-panel="cli" class="hidden">
+          <div class="code-block">
+            <div class="code-head"><span>terminal</span><button class="code-copy" data-copy="pip install -e .
 export GROQ_API_KEY='your-key'
 llmapi chat 'What is AI?' --provider groq"><span>Copy</span></button></div>
-          <pre><code>pip install -e .
+            <pre><code>pip install -e .
 export GROQ_API_KEY="your-key"
 llmapi chat "What is AI?" --provider groq</code></pre>
+          </div>
         </div>
-      </div>
-      <div data-tab-panel="curl" class="hidden">
-        <div class="code-block">
-          <div class="code-head"><span>HTTP</span><button class="code-copy" data-copy="curl -X POST http://127.0.0.1:8000/api/v1/chat/ \
+        <div data-tab-panel="curl" class="hidden">
+          <div class="code-block">
+            <div class="code-head"><span>HTTP</span><button class="code-copy" data-copy="curl -X POST http://127.0.0.1:8000/api/v1/chat/ \
   -H 'Content-Type: application/json' \
   -d '{\"messages\": \"Hello!\", \"provider\": \"groq\"}'"><span>Copy</span></button></div>
-          <pre><code>curl -X POST http://127.0.0.1:8000/api/v1/chat/ \
+            <pre><code>curl -X POST http://127.0.0.1:8000/api/v1/chat/ \
   -H "Content-Type: application/json" \
   -d '{"messages": "Hello!", "provider": "groq"}'</code></pre>
+          </div>
         </div>
       </div>
-    </div>
-  </div>
-</section>
-
-<section class="section">
-  <div class="section-head"><div><h2 class="section-title">Built for reliability</h2><p class="section-note">Production-grade primitives, not just wrappers.</p></div></div>
-  <div class="grid grid-3">
-    <div class="card card-interactive feature-card">
-      <div class="feature-icon">{{ icon('zap') }}</div>
-      <h3>Smart routing</h3>
-      <p>Ranks providers by category, configured credentials, health, latency, and success rate — then picks a compatible model automatically.</p>
-    </div>
-    <div class="card card-interactive feature-card">
-      <div class="feature-icon">{{ icon('shield') }}</div>
-      <h3>Resilient fallback</h3>
-      <p>Per-provider circuit breakers and category-aware failover keep requests flowing when a provider degrades or times out.</p>
-    </div>
-    <div class="card card-interactive feature-card">
-      <div class="feature-icon">{{ icon('activity') }}</div>
-      <h3>Live telemetry</h3>
-      <p>Rolling-window latency percentiles, token accounting, error breakdowns, and Prometheus export out of the box.</p>
-    </div>
-    <div class="card card-interactive feature-card">
-      <div class="feature-icon">{{ icon('code') }}</div>
-      <h3>Structured output</h3>
-      <p>Extract and validate JSON against a schema with self-correcting retries for reliable downstream parsing.</p>
-    </div>
-    <div class="card card-interactive feature-card">
-      <div class="feature-icon">{{ icon('layers') }}</div>
-      <h3>Chat, batch &amp; embeddings</h3>
-      <p>Multi-turn conversations, bounded-concurrency batch execution, embeddings, image generation, and SSE streaming.</p>
-    </div>
-    <div class="card card-interactive feature-card">
-      <div class="feature-icon">{{ icon('database') }}</div>
-      <h3>Tiered caching</h3>
-      <p>Separate response, embedding, and image caches with hit-rate tracking to cut latency and free-tier quota usage.</p>
     </div>
   </div>
 </section>
 
 <section class="section">
   <div class="section-head">
-    <div><h2 class="section-title">Available providers</h2><p class="section-note">Live from the provider registry.</p></div>
-    <a href="/providers" class="btn btn-secondary btn-sm">{{ icon('arrow-right') }} View all</a>
+    <div><h2 class="section-title">Routing and reliability</h2><p class="section-note">What happens between your call and the upstream provider.</p></div>
+  </div>
+  <div class="routing-list">
+    <div class="routing-item"><span class="routing-index">01</span><h3>Smart routing</h3><p>Ranks providers by category, configured credentials, health, latency, and success rate, then picks a compatible model.</p></div>
+    <div class="routing-item"><span class="routing-index">02</span><h3>Circuit breakers</h3><p>Trips a provider after repeated failures and moves the request to the next candidate. Recovery is probed automatically.</p></div>
+    <div class="routing-item"><span class="routing-index">03</span><h3>Live telemetry</h3><p>Tracks rolling latency percentiles, token counts, error types, and cache hit rates. Exports Prometheus text.</p></div>
+    <div class="routing-item"><span class="routing-index">04</span><h3>Structured output</h3><p>Validates JSON against a schema and retries with the validation error when parsing fails.</p></div>
+    <div class="routing-item"><span class="routing-index">05</span><h3>Chat, batch, and embeddings</h3><p>Runs bounded-concurrency batches, embeddings, image generation, and SSE streaming through the same client.</p></div>
+    <div class="routing-item"><span class="routing-index">06</span><h3>Tiered caching</h3><p>Separates response, embedding, and image caches so repeated prompts do not consume free-tier quota.</p></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div><h2 class="section-title">Registered providers</h2><p class="section-note">First eight entries from the provider registry.</p></div>
+    <a href="/providers" class="btn btn-secondary btn-sm">View all providers</a>
   </div>
   <div class="grid grid-4" id="home-providers">
     <div class="card skeleton skeleton-card"></div>
@@ -142,7 +119,7 @@ llmapi chat "What is AI?" --provider groq</code></pre>
     $('#hm-keys').textContent = `${keys.configured || 0} / ${keys.total || 0}`;
     $('#hm-success').textContent = `${Math.round((stats.telemetry ? stats.telemetry.success_rate : 1) * 100)}%`;
   } catch (e) {
-    ['hm-providers', 'hm-models', 'hm-keys', 'hm-success'].forEach(id => { $(id).textContent = '—'; });
+    ['hm-providers', 'hm-models', 'hm-keys', 'hm-success'].forEach(id => { $(id).textContent = '–'; });
   }
 
   try {

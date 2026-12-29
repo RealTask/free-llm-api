@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Free LLM API — unified console for 24 free-tier AI providers, smart routing, streaming, and telemetry.">
-  <meta name="theme-color" content="#0b0d12">
+  <meta name="description" content="Free LLM API console for 24 free-tier providers, smart routing, and telemetry.">
+  <meta name="theme-color" content="#121417">
   <title>{% block title %}Free LLM API{% endblock %}</title>
 
   <script>
@@ -26,23 +26,22 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/styles.css">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b82ff'/%3E%3Cpath d='M17.5 5 9 18h6l-1 9 9-13h-6l.5-9Z' fill='white'/%3E%3C/svg%3E">
   {% block extra_css %}{% endblock %}
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23c24624'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='15' font-weight='bold' fill='white'%3EFL%3C/text%3E%3C/svg%3E">
 </head>
 <body>
-  <!-- Reusable icon sprite -->
+  <!-- Functional icon sprite -->
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
     <defs>
-      <g id="i-bolt" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></g>
       <g id="i-search" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></g>
       <g id="i-sun" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
       <g id="i-moon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></g>
       <g id="i-menu" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></g>
       <g id="i-x" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></g>
       <g id="i-home" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></g>
-      <g id="i-grid" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></g>
+      <g id="i-grid" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></g>
       <g id="i-plug" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"/></g>
       <g id="i-cube" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10"/></g>
       <g id="i-chat" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.4A8 8 0 1 1 20 11.5Z"/></g>
@@ -51,31 +50,24 @@
       <g id="i-settings" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2 2-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21h-2.8v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-2-2 .1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3v-2.8h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2-2 .1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3h2.8v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 2 2-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21v2.8h-.1a1.7 1.7 0 0 0-1.5 1Z"/></g>
       <g id="i-copy" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g>
       <g id="i-check" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></g>
-      <g id="i-arrow-right" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></g>
       <g id="i-external" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></g>
       <g id="i-refresh" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.1"/><path d="M20 4v7h-7"/></g>
       <g id="i-play" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4 20 12 7 20V4Z"/></g>
-      <g id="i-stop" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="2"/></g>
+      <g id="i-stop" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="1"/></g>
       <g id="i-plus" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></g>
       <g id="i-trash" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></g>
       <g id="i-key" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l2 2M14 9l2 2"/></g>
-      <g id="i-activity" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></g>
       <g id="i-layers" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></g>
       <g id="i-shield" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.5 8 11 4.6-1.5 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></g>
       <g id="i-clock" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>
       <g id="i-info" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></g>
       <g id="i-alert" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.7-2.5L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></g>
-      <g id="i-sparkles" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></g>
-      <g id="i-terminal" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M12 15h6"/></g>
+      <g id="i-code" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/></g>
       <g id="i-send" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/></g>
       <g id="i-filter" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/></g>
       <g id="i-database" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></g>
-      <g id="i-cpu" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></g>
       <g id="i-sliders" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></g>
       <g id="i-bar-chart" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V12M10 20V5M16 20v-6M22 20V9"/></g>
-      <g id="i-user" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></g>
-      <g id="i-bot" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/></g>
-      <g id="i-code" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/></g>
       <g id="i-zap" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></g>
     </defs>
   </svg>
@@ -89,7 +81,7 @@
       </button>
 
       <a href="/" class="brand" aria-label="Free LLM API home">
-        <span class="brand-mark"><svg><use href="#i-bolt"></use></svg></span>
+        <span class="brand-mark" aria-hidden="true">FL</span>
         <span class="brand-name">Free LLM API</span>
         <span class="brand-version">v2.1</span>
       </a>
@@ -124,70 +116,55 @@
         <div>
           <div class="nav-group-label">Overview</div>
           <nav class="nav-list">
-            <a href="/" class="nav-link {% if active_page == 'home' %}active{% endif %}" {% if active_page == 'home' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-home"></use></svg><span>Overview</span>
-            </a>
-            <a href="/dashboard" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}" {% if active_page == 'dashboard' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-grid"></use></svg><span>Dashboard</span>
-            </a>
-            <a href="/chat" class="nav-link {% if active_page == 'chat' %}active{% endif %}" {% if active_page == 'chat' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-chat"></use></svg><span>Chat Playground</span>
-            </a>
+            <a href="/" class="nav-link {% if active_page == 'home' %}active{% endif %}" {% if active_page == 'home' %}aria-current="page"{% endif %}><svg><use href="#i-home"></use></svg><span>Overview</span></a>
+            <a href="/dashboard" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}" {% if active_page == 'dashboard' %}aria-current="page"{% endif %}><svg><use href="#i-grid"></use></svg><span>Dashboard</span></a>
+            <a href="/chat" class="nav-link {% if active_page == 'chat' %}active{% endif %}" {% if active_page == 'chat' %}aria-current="page"{% endif %}><svg><use href="#i-chat"></use></svg><span>Chat Playground</span></a>
           </nav>
         </div>
 
         <div>
           <div class="nav-group-label">Catalog</div>
           <nav class="nav-list">
-            <a href="/providers" class="nav-link {% if active_page == 'providers' %}active{% endif %}" {% if active_page == 'providers' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-plug"></use></svg><span>Providers</span>
-              <span class="nav-count" id="nav-provider-count"></span>
-            </a>
-            <a href="/models" class="nav-link {% if active_page == 'models' %}active{% endif %}" {% if active_page == 'models' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-cube"></use></svg><span>Models</span>
-              <span class="nav-count" id="nav-model-count"></span>
-            </a>
+            <a href="/providers" class="nav-link {% if active_page == 'providers' %}active{% endif %}" {% if active_page == 'providers' %}aria-current="page"{% endif %}><svg><use href="#i-plug"></use></svg><span>Providers</span><span class="nav-count" id="nav-provider-count"></span></a>
+            <a href="/models" class="nav-link {% if active_page == 'models' %}active{% endif %}" {% if active_page == 'models' %}aria-current="page"{% endif %}><svg><use href="#i-cube"></use></svg><span>Models</span><span class="nav-count" id="nav-model-count"></span></a>
           </nav>
         </div>
 
         <div>
           <div class="nav-group-label">Operations</div>
           <nav class="nav-list">
-            <a href="/benchmarks" class="nav-link {% if active_page == 'benchmarks' %}active{% endif %}" {% if active_page == 'benchmarks' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-gauge"></use></svg><span>Benchmarks</span>
-            </a>
-            <a href="/health" class="nav-link {% if active_page == 'health' %}active{% endif %}" {% if active_page == 'health' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-heart"></use></svg><span>Health &amp; Circuits</span>
-            </a>
-            <a href="/settings" class="nav-link {% if active_page == 'settings' %}active{% endif %}" {% if active_page == 'settings' %}aria-current="page"{% endif %}>
-              <svg><use href="#i-settings"></use></svg><span>Settings</span>
-            </a>
+            <a href="/benchmarks" class="nav-link {% if active_page == 'benchmarks' %}active{% endif %}" {% if active_page == 'benchmarks' %}aria-current="page"{% endif %}><svg><use href="#i-gauge"></use></svg><span>Benchmarks</span></a>
+            <a href="/health" class="nav-link {% if active_page == 'health' %}active{% endif %}" {% if active_page == 'health' %}aria-current="page"{% endif %}><svg><use href="#i-heart"></use></svg><span>Health &amp; Circuits</span></a>
+            <a href="/settings" class="nav-link {% if active_page == 'settings' %}active{% endif %}" {% if active_page == 'settings' %}aria-current="page"{% endif %}><svg><use href="#i-settings"></use></svg><span>Settings</span></a>
           </nav>
         </div>
 
         <div class="sidebar-footer">
           <div class="key-card">
             <div class="key-card-head">
-              <span class="key-card-title">API keys</span>
-              <span class="key-card-value" id="sidebar-key-count">—</span>
+              <span class="key-card-title">Credentials</span>
+              <span class="key-card-value" id="sidebar-key-count">–</span>
             </div>
+            <div class="key-cell-grid" id="sidebar-key-grid" aria-hidden="true"></div>
             <div class="progress"><div class="progress-bar" id="sidebar-key-bar"></div></div>
-            <p class="key-card-hint"><a href="/settings">Configure providers →</a></p>
+            <p class="key-card-hint"><a href="/settings">Configure providers</a></p>
           </div>
           <div class="sidebar-meta">
             <span>OpenAPI 3.1</span>
-            <a href="/docs">Reference ↗</a>
+            <a href="/docs">API reference</a>
           </div>
         </div>
       </aside>
 
       <main class="main" id="main-content">
-        <div class="page {% block page_class %}{% endblock %}">
+        <div class="page">
           {% block content %}{% endblock %}
         </div>
       </main>
     </div>
   </div>
+
+
 
   <!-- Command palette -->
   <div class="overlay" id="palette-overlay" role="dialog" aria-modal="true" aria-label="Command palette">
@@ -195,7 +172,7 @@
       <div class="palette-search">
         <svg><use href="#i-search"></use></svg>
         <input type="text" id="palette-input" placeholder="Jump to a page or run a command…" autocomplete="off" spellcheck="false">
-        <kbd style="font-size:.7rem;color:var(--text-muted);border:1px solid var(--border);padding:1px 5px;border-radius:4px;">ESC</kbd>
+        <kbd style="font-size:.7rem;color:var(--text-muted);border:1px solid var(--border);padding:1px 5px;border-radius:2px;">ESC</kbd>
       </div>
       <div class="palette-results" id="palette-results"></div>
       <div class="palette-footer">
@@ -211,7 +188,7 @@
     <div class="modal">
       <div class="card-header">
         <div>
-          <div class="card-title" id="modal-title">Details</div>
+          <h2 class="card-title" id="modal-title">Details</h2>
           <div class="card-subtitle" id="modal-subtitle"></div>
         </div>
         <button class="btn-icon" id="modal-close" aria-label="Close dialog"><svg><use href="#i-x"></use></svg></button>

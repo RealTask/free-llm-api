@@ -4,12 +4,11 @@
 {% block content %}
 <div class="page-header">
   <div>
-    <div class="page-eyebrow">{{ icon('cube') }} Model catalog</div>
     <h1 class="page-title">Models</h1>
-    <p class="page-subtitle">Search the unified catalog across all providers. Copy a model ID or jump straight into the playground.</p>
+    <p class="page-subtitle">Search the catalog across all registered providers. Copy a model ID or open it in the playground.</p>
   </div>
   <div class="page-actions">
-    <span class="badge badge-accent tabular" id="total-badge">— models</span>
+    <span class="badge badge-mono tabular" id="total-badge">– models</span>
     <button class="btn btn-secondary btn-sm" id="refresh-btn">{{ icon('refresh') }} Refresh</button>
   </div>
 </div>
@@ -40,7 +39,7 @@
     </table>
   </div>
   <div class="table-footer">
-    <span id="results-info">—</span>
+    <span id="results-info">–</span>
     <div class="row" style="gap:6px">
       <button class="btn btn-secondary btn-sm" id="prev-page" disabled>Previous</button>
       <span id="page-info" class="tabular">1 / 1</span>
@@ -98,12 +97,12 @@
           </div>
           ${m.description ? `<div class="text-xs text-muted truncate" style="max-width:380px;margin-top:2px" title="${escapeHtml(m.description)}">${escapeHtml(m.description)}</div>` : ''}
         </td>
-        <td><a href="/providers?highlight=${encodeURIComponent(m.provider || '')}" class="mono">${escapeHtml(m.provider || '—')}</a></td>
+        <td><a href="/providers?highlight=${encodeURIComponent(m.provider || '')}" class="mono">${escapeHtml(m.provider || '–')}</a></td>
         <td><span class="badge">${escapeHtml(m.category || 'general')}</span></td>
-        <td class="mono">${escapeHtml(m.parameters || '—')}</td>
-        <td class="num mono">${m.context_window ? formatCompact(m.context_window) : '—'}</td>
-        <td>${(m.tags || []).slice(0, 3).map(t => `<span class="badge badge-mono">${escapeHtml(t)}</span>`).join(' ') || '<span class="text-muted">—</span>'}</td>
-        <td class="text-right"><a href="${chatUrl}" class="btn btn-secondary btn-sm">Try ${icon('arrow-right')}</a></td>
+        <td class="mono">${escapeHtml(m.parameters || '–')}</td>
+        <td class="num mono">${m.context_window ? formatCompact(m.context_window) : '–'}</td>
+        <td>${(m.tags || []).slice(0, 3).map(t => `<span class="badge badge-mono">${escapeHtml(t)}</span>`).join(' ') || '<span class="text-muted">–</span>'}</td>
+        <td class="text-right"><a href="${chatUrl}" class="btn btn-secondary btn-sm">Try</a></td>
       </tr>`;
     }).join('');
   }
@@ -120,7 +119,7 @@
       const providers = [...new Set(all.map(m => m.provider).filter(Boolean))].sort();
       const categories = [...new Set(all.map(m => m.category).filter(Boolean))].sort();
       $('#provider-filter').innerHTML = '<option value="">All providers</option>' + providers.map(p =>
-        `<option value="${escapeHtml(p)}">${escapeHtml(p)}${keys.providers && keys.providers[p] ? ' · key set' : ''}</option>`).join('');
+        `<option value="${escapeHtml(p)}">${escapeHtml(p)}${keys.providers && keys.providers[p] ? ' (key set)' : ''}</option>`).join('');
       const cat = $('#category-filter').value;
       $('#category-filter').innerHTML = '<option value="">All categories</option>' + categories.map(c =>
         `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');

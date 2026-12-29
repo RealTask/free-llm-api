@@ -169,7 +169,7 @@
     btn.setAttribute('aria-label', `Switch to ${next} theme`);
     btn.title = `Switch to ${next} theme`;
     const meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b0d12' : '#f6f8fb');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#121417' : '#f4f2ec');
   }
 
   function setTheme(theme) {
@@ -418,6 +418,12 @@
         if (el) el.textContent = `${configured} / ${total}`;
         const bar = $('#sidebar-key-bar');
         if (bar) bar.style.width = total ? `${(configured / total) * 100}%` : '0%';
+        const grid = $('#sidebar-key-grid');
+        if (grid) {
+          grid.innerHTML = Object.entries(keysRes.providers).map(([name, ok]) =>
+            `<span class="key-cell${ok ? ' set' : ''}" title="${escapeHtml(name)}: ${ok ? 'configured' : 'not set'}"></span>`
+          ).join('');
+        }
       }
       if (providersRes) {
         const el = $('#nav-provider-count');

@@ -2,10 +2,11 @@
 {% block title %}Chat Playground · Free LLM API{% endblock %}
 
 {% block content %}
+<h1 class="sr-only">Chat Playground</h1>
 <div class="chat-layout">
   <aside class="card chat-sessions" id="chat-sessions" aria-label="Chat sessions">
     <div class="row-between">
-      <span class="text-xs" style="font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted)">Conversations</span>
+      <span class="text-xs" style="font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)">Conversations</span>
       <button class="btn btn-primary btn-sm" id="new-chat">{{ icon('plus') }} New</button>
     </div>
     <div class="search-field mt-3">{{ icon('search') }}<input class="input" id="session-search" type="search" placeholder="Find chat…" aria-label="Find chat"></div>
@@ -164,8 +165,8 @@
     const s = active();
     if (!s || !s.messages.length) {
       box.innerHTML = `<div class="empty-state" style="margin:auto">
-        <div class="empty-icon">${icon('sparkles')}</div>
-        <h3>Start a conversation</h3>
+        <div class="empty-icon">${icon('chat')}</div>
+        <h2>Start a conversation</h2>
         <p>Choose a provider and model, or leave them on Auto for smart routing with fallback.</p>
         <div class="row" style="justify-content:center;margin-top:8px">
           ${SUGGESTIONS.map(p => `<button class="chip suggestion" data-prompt="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('')}
@@ -173,7 +174,6 @@
       </div>`;
       return;
     }
-    // Restore full history into API messages: system + each stored turn
     s.messages.forEach(m => {
       if (m.role === 'system') return;
       addMessage(m.role, m.content, m.meta || '');
@@ -237,6 +237,7 @@
     const started = performance.now();
     let bubble = null;
     let full = '';
+    let info = {};
     try {
       if (streaming) {
         bubble = addMessage('assistant', '');
@@ -252,7 +253,6 @@
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
-        let info = {};
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;

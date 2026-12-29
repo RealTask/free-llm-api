@@ -4,7 +4,6 @@
 {% block content %}
 <div class="page-header">
   <div>
-    <div class="page-eyebrow">{{ icon('settings') }} Preferences &amp; runtime</div>
     <h1 class="page-title">Settings</h1>
     <p class="page-subtitle">UI preferences are saved in your browser. Server configuration and provider credentials are read from the running process.</p>
   </div>
@@ -14,7 +13,7 @@
 </div>
 
 <section class="section">
-  <div class="section-head"><div><h2 class="section-title">Appearance &amp; behavior</h2><p class="section-note">Applied instantly and remembered on this device.</p></div></div>
+  <div class="section-head"><div><h2 class="section-title">Appearance and behavior</h2><p class="section-note">Applied instantly and remembered on this device.</p></div></div>
   <div class="card">
     <div class="card-body grid grid-2">
       <div class="field">
@@ -46,8 +45,8 @@
 
 <section class="section">
   <div class="section-head">
-    <div><h2 class="section-title">Provider credentials</h2><p class="section-note">Keys are read from environment variables of the server process — never from the browser.</p></div>
-    <span class="badge badge-accent tabular" id="keys-summary">—</span>
+    <div><h2 class="section-title">Provider credentials</h2><p class="section-note">Keys are read from environment variables of the server process, never from the browser.</p></div>
+    <span class="badge badge-mono tabular" id="keys-summary">–</span>
   </div>
   <div class="card">
     <div class="table-wrap">
@@ -62,16 +61,16 @@
 <section class="section">
   <div class="section-head"><div><h2 class="section-title">Runtime snapshot</h2><p class="section-note">Read-only telemetry from the active server.</p></div></div>
   <div class="grid grid-4">
-    <div class="stat-card"><div class="stat-label">Providers registered</div><div class="stat-value tabular" id="rt-providers">—</div></div>
-    <div class="stat-card"><div class="stat-label">Load balancing</div><div class="stat-value" style="font-size:1.15rem" id="rt-strategy">—</div></div>
-    <div class="stat-card"><div class="stat-label">Max concurrency</div><div class="stat-value tabular" id="rt-concurrency">—</div></div>
-    <div class="stat-card"><div class="stat-label">Telemetry window</div><div class="stat-value tabular" id="rt-window">—</div></div>
+    <div class="stat-card"><div class="stat-label">Providers registered</div><div class="stat-value tabular" id="rt-providers">–</div></div>
+    <div class="stat-card"><div class="stat-label">Load balancing</div><div class="stat-value" style="font-size:1.05rem" id="rt-strategy">–</div></div>
+    <div class="stat-card"><div class="stat-label">Max concurrency</div><div class="stat-value tabular" id="rt-concurrency">–</div></div>
+    <div class="stat-card"><div class="stat-label">Telemetry window</div><div class="stat-value tabular" id="rt-window">–</div></div>
   </div>
   <div class="card mt-4">
     <div class="card-header"><div class="card-title">Observability endpoints</div></div>
     <div class="card-body row">
       <button class="btn btn-secondary btn-sm" data-copy="{{ request.url.scheme }}://{{ request.url.netloc }}/api/v1/metrics/prometheus" data-copy-label="Prometheus URL copied">{{ icon('copy') }} /api/v1/metrics/prometheus</button>
-      <a href="/docs" class="btn btn-secondary btn-sm">{{ icon('external') }} OpenAPI docs</a>
+      <a href="/docs" class="btn btn-secondary btn-sm">OpenAPI docs</a>
       <button class="btn btn-secondary btn-sm" id="reset-circuits">{{ icon('shield') }} Reset circuit breakers</button>
     </div>
   </div>
@@ -79,9 +78,9 @@
 
 <section class="section">
   <div class="section-head"><div><h2 class="section-title">Local data</h2><p class="section-note">Only affects this browser; server metrics and caches are untouched.</p></div></div>
-  <div class="card" style="border-color:var(--danger-border)">
+  <div class="card" style="border-color:var(--danger)">
     <div class="card-body row-between">
-      <div><h3 class="mb-2" style="color:var(--danger)">Clear local preferences &amp; chat history</h3><p class="text-sm">Removes saved theme, density, and chat conversations stored in localStorage.</p></div>
+      <div><h3 class="mb-2" style="color:var(--danger)">Clear local preferences and chat history</h3><p class="text-sm">Removes saved theme, density, and chat conversations stored in localStorage.</p></div>
       <button class="btn btn-danger btn-sm" id="clear-local">{{ icon('trash') }} Clear local data</button>
     </div>
   </div>
@@ -94,6 +93,7 @@
   const { api, $, prefs, setTheme, setDensity, toast, formatNumber, escapeHtml, icon, openModal, closeModal } = App;
 
   function syncUI() {
+    if (!$('#compact-density')) return;
     const theme = document.documentElement.getAttribute('data-theme') || 'dark';
     document.querySelectorAll('[data-theme-choice]').forEach(b => b.classList.toggle('active', b.dataset.themeChoice === theme));
     $('#compact-density').checked = document.documentElement.classList.contains('density-compact');
@@ -147,8 +147,8 @@
       }).join('');
       $('#rt-providers').textContent = formatNumber(stats.providers ? stats.providers.total : 0);
       const lb = stats.orchestrator && stats.orchestrator.load_balancer;
-      $('#rt-strategy').textContent = lb && lb.strategy ? lb.strategy : '—';
-      $('#rt-concurrency').textContent = stats.rate_limiter ? formatNumber(stats.rate_limiter.max_concurrent || 0) : '—';
+      $('#rt-strategy').textContent = lb && lb.strategy ? lb.strategy : '–';
+      $('#rt-concurrency').textContent = stats.rate_limiter ? formatNumber(stats.rate_limiter.max_concurrent || 0) : '–';
       $('#rt-window').textContent = stats.telemetry ? formatNumber(stats.telemetry.window_size || 0) : '0';
     } catch (e) {
       $('#keys-body').innerHTML = `<tr><td colspan="4">${App.errorBanner(e.message, 'Retry')}</td></tr>`;

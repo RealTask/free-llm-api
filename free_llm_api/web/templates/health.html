@@ -1,12 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Health & Circuits · Free LLM API{% endblock %}
+{% block title %}Health &amp; Circuits · Free LLM API{% endblock %}
 
 {% block content %}
 <div class="page-header">
   <div>
-    <div class="page-eyebrow">{{ icon('heart') }} Reliability</div>
-    <h1 class="page-title">Health &amp; Circuit Breakers</h1>
-    <p class="page-subtitle">Live server status, provider health monitor, circuit breaker states, and latency percentiles.</p>
+    <h1 class="page-title">Health and circuit breakers</h1>
+    <p class="page-subtitle">Server status, provider health probes, circuit breaker states, and latency percentiles.</p>
   </div>
   <div class="page-actions">
     <label class="switch text-xs"><input type="checkbox" id="auto-refresh" checked><span class="switch-track"></span><span>Auto-refresh</span></label>
@@ -18,17 +17,17 @@
 <div id="health-banner" class="mb-6"></div>
 
 <div class="stat-grid mb-6">
-  <div class="stat-card"><div class="stat-label">{{ icon('check') }} Available</div><div class="stat-value tabular" id="h-available">—</div><div class="stat-foot">From health monitor</div></div>
-  <div class="stat-card"><div class="stat-label">{{ icon('alert') }} Degraded</div><div class="stat-value tabular" id="h-degraded">—</div><div class="stat-foot">Needs attention</div></div>
-  <div class="stat-card"><div class="stat-label">{{ icon('shield') }} Open circuits</div><div class="stat-value tabular" id="h-circuits">—</div><div class="stat-foot">Temporarily tripped</div></div>
-  <div class="stat-card"><div class="stat-label">{{ icon('clock') }} P95 latency</div><div class="stat-value tabular" id="h-p95">—</div><div class="stat-foot" id="h-p95-foot">Rolling window</div></div>
+  <div class="stat-card"><div class="stat-label">Available</div><div class="stat-value tabular" id="h-available">–</div><div class="stat-foot">From health monitor</div></div>
+  <div class="stat-card"><div class="stat-label">Degraded</div><div class="stat-value tabular" id="h-degraded">–</div><div class="stat-foot">Needs attention</div></div>
+  <div class="stat-card"><div class="stat-label">Open circuits</div><div class="stat-value tabular" id="h-circuits">–</div><div class="stat-foot">Temporarily tripped</div></div>
+  <div class="stat-card"><div class="stat-label">P95 latency</div><div class="stat-value tabular" id="h-p95">–</div><div class="stat-foot" id="h-p95-foot">Rolling window</div></div>
 </div>
 
 <div class="grid grid-main section">
   <div class="card">
     <div class="card-header">
       <div><div class="card-title">Status distribution</div><div class="card-subtitle">Across all providers tracked by the health monitor</div></div>
-      <span class="text-xs text-muted" id="last-check">—</span>
+      <span class="text-xs text-muted" id="last-check">–</span>
     </div>
     <div class="card-body" id="health-donut"></div>
   </div>
@@ -40,7 +39,7 @@
 
 <div class="card mb-6">
   <div class="card-header">
-    <div><div class="card-title">Circuit breakers</div><div class="card-subtitle">Closed → Open → Half-open automatic recovery</div></div>
+    <div><div class="card-title">Circuit breakers</div><div class="card-subtitle">Closed to open to half-open automatic recovery</div></div>
     <span class="badge" id="circuit-count">0 circuits</span>
   </div>
   <div class="table-wrap">
@@ -104,7 +103,7 @@
           <td class="strong mono">${escapeHtml(name)}</td>
           <td>${statusBadge(c.state)}</td>
           <td class="num mono">${formatNumber(c.failure_count != null ? c.failure_count : (c.failures || 0))}</td>
-          <td class="mono text-xs">${escapeHtml(c.last_error || '—')}</td>
+          <td class="mono text-xs">${escapeHtml(c.last_error || '–')}</td>
           <td class="text-xs">${escapeHtml(formatRelative(c.opened_at || c.last_failure_time))}</td>
           <td class="text-right"><button class="btn btn-secondary btn-sm" data-reset="${escapeHtml(name)}">Reset</button></td>
         </tr>`).join('')
@@ -116,7 +115,7 @@
         const p = providers[name] || {};
         return `<div class="card" style="box-shadow:none">
           <div class="row-between mb-3"><span class="strong">${escapeHtml(name)}</span>${statusBadge(p.status)}</div>
-          <div class="row text-xs text-muted"><span>Latency: <strong class="mono">${formatLatency(p.latency_ms)}</strong></span><span>Success: <strong class="mono">${p.success_rate != null ? (p.success_rate * 100).toFixed(1) + '%' : '—'}</strong></span></div>
+          <div class="row text-xs text-muted"><span>Latency: <strong class="mono">${formatLatency(p.latency_ms)}</strong></span><span>Success: <strong class="mono">${p.success_rate != null ? (p.success_rate * 100).toFixed(1) + '%' : '–'}</strong></span></div>
         </div>`;
       }).join('')}</div>` : App.emptyState('No active health checks', 'Start the server with health monitoring enabled to see per-provider probes here.', '', 'heart');
     } catch (e) {

@@ -4,9 +4,8 @@
 {% block content %}
 <div class="page-header">
   <div>
-    <div class="page-eyebrow">{{ icon('activity') }} Live telemetry</div>
     <h1 class="page-title">Dashboard</h1>
-    <p class="page-subtitle">Rolling-window request metrics, latency percentiles, cache performance, and provider usage — straight from the running server.</p>
+    <p class="page-subtitle">Rolling-window request metrics, latency percentiles, and provider usage, read from the live telemetry store.</p>
   </div>
   <div class="page-actions">
     <label class="switch" title="Auto-refresh every 15 seconds">
@@ -21,23 +20,23 @@
 
 <div class="stat-grid mb-6">
   <div class="stat-card">
-    <div class="stat-label">{{ icon('activity') }} Requests in window</div>
-    <div class="stat-value tabular" id="kpi-requests">—</div>
+    <div class="stat-label">Requests in window</div>
+    <div class="stat-value tabular" id="kpi-requests">–</div>
     <div class="stat-foot" id="kpi-requests-foot">Loading…</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">{{ icon('shield') }} Success rate</div>
-    <div class="stat-value tabular" id="kpi-success">—</div>
+    <div class="stat-label">Success rate</div>
+    <div class="stat-value tabular" id="kpi-success">–</div>
     <div class="stat-foot" id="kpi-success-foot">Loading…</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">{{ icon('clock') }} Latency (avg / p95)</div>
-    <div class="stat-value tabular" id="kpi-latency">—</div>
+    <div class="stat-label">Latency (avg / p95)</div>
+    <div class="stat-value tabular" id="kpi-latency">–</div>
     <div class="stat-foot" id="kpi-latency-foot">p50 / p99 percentiles</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">{{ icon('database') }} Cache hit rate</div>
-    <div class="stat-value tabular" id="kpi-cache">—</div>
+    <div class="stat-label">Cache hit rate</div>
+    <div class="stat-value tabular" id="kpi-cache">–</div>
     <div class="stat-foot" id="kpi-cache-foot">Response cache</div>
   </div>
 </div>
@@ -47,14 +46,14 @@
 <div class="grid grid-main section">
   <div class="card">
     <div class="card-header">
-      <div><div class="card-title">Requests by provider</div><div class="card-subtitle">Distribution across the current telemetry window</div></div>
-      <span class="badge badge-accent" id="provider-count-badge">0 providers</span>
+      <div><div class="card-title">Requests by provider</div><div class="card-subtitle">Share of requests in the current telemetry window</div></div>
+      <span class="badge badge-mono" id="provider-count-badge">0 providers</span>
     </div>
     <div class="card-body" id="provider-distribution"></div>
   </div>
   <div class="card">
     <div class="card-header">
-      <div><div class="card-title">Operations &amp; tokens</div><div class="card-subtitle">Workload mix and token usage</div></div>
+      <div><div class="card-title">Operations and tokens</div><div class="card-subtitle">Workload mix and token usage</div></div>
     </div>
     <div class="card-body" id="operations-donut"></div>
     <div class="card-footer row-between text-xs">
@@ -67,7 +66,7 @@
 <div class="card">
   <div class="card-header">
     <div><div class="card-title">Provider performance</div><div class="card-subtitle">Reliability and latency by provider</div></div>
-    <a href="/health" class="btn btn-ghost btn-sm">{{ icon('heart') }} Health &amp; circuits</a>
+    <a href="/health" class="btn btn-ghost btn-sm">Health and circuits</a>
   </div>
   <div class="table-wrap">
     <table class="data-table">
@@ -92,8 +91,8 @@
 {% block extra_js %}
 <script>
 (function () {
-  const { api, $, formatNumber, formatLatency, formatCompact, barList, donut, escapeHtml, statusBadge, sparkline } = App;
-  const COLORS = ['var(--accent)', '#8b5cf6', 'var(--success)', 'var(--warning)', 'var(--info)', 'var(--danger)'];
+  const { api, $, formatNumber, formatLatency, formatCompact, barList, donut, escapeHtml, sparkline } = App;
+  const COLORS = ['var(--accent)', 'var(--text-secondary)', 'var(--success)', 'var(--warning)', 'var(--info)', 'var(--danger)'];
   let timer = null;
 
   async function loadDashboard() {
@@ -134,7 +133,7 @@
       );
 
       $('#dashboard-banner').innerHTML = (metrics.requests || 0) === 0
-        ? `<div class="banner banner-info">${App.icon('info')}<div><strong>No requests recorded yet.</strong> Telemetry updates as soon as you send a request from the <a href="/chat" style="font-weight:600">Chat Playground</a> or the API. <a href="/docs" style="font-weight:600">API reference →</a></div></div>`
+        ? `<div class="banner banner-info">${App.icon('info')}<div><strong>No requests recorded yet.</strong> Telemetry updates as soon as you send a request from the <a href="/chat" style="font-weight:600">Chat Playground</a> or the API. <a href="/docs" style="font-weight:600">API reference</a></div></div>`
         : '';
 
       $('#performance-body').innerHTML = pEntries.length ? pEntries.map(([name, d]) => `
